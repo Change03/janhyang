@@ -32,7 +32,8 @@ namespace Janhyang
         Transfer,
         WetStep, Kindle, FireCast, FireImpact, Lift, Land, Shield, Shatter, Counter, Attunement,
         WindReturn, BoltClash, EmberBeat, Airburst, Jump, WallKick, AirCut, FireJet, Repel, GustHit, Pickup, Shockwave, Anchor, Recall, Scatter,
-        BurnTick, FlameSlash, BellToll, RelicPick, StyleUp, StageClear, BossPulse, PerfectDodge
+        BurnTick, FlameSlash, BellToll, RelicPick, StyleUp, StageClear, BossPulse, PerfectDodge,
+        EchoPulse, GaleSlash, UltActivate, MeteorSlam, HitMarker
     }
 
     public enum Strike : byte
@@ -180,7 +181,7 @@ namespace Janhyang
         public float Side, Forward, Yaw, Pitch;
         public int Sight, Ear, Weapon;
         public bool Quiet, Fire;
-        public int Trigger, Guard, Dash, Decoy, Stamp, Cast, Wing, Jump, Collect, Tool, Mend;
+        public int Trigger, Guard, Dash, Decoy, Stamp, Cast, Wing, Jump, Collect, Tool, Mend, Pulse, Ultimate;
         public bool Block;
         public byte LobbyAction, SiteChoice, RuleChoice, TargetChoice=3;
         public bool Rematch;
@@ -214,9 +215,12 @@ namespace Janhyang
         public float AnchorUntil, AnchorX, AnchorY, AnchorZ, FoundAt=-10;
         public float BurnUntil, BurnTickAt, PhantomEmpoweredUntil;
         public int BurnOwner = -1, BurnPower, Relics, PerfectDodges;
+        public float ParryPerfectUntil, StunUntil, MarkedUntil, SlowUntil, PulseReady, UltCharge, UltUntil, DashY, LastDashReset = -10;
+        public bool DoubleJumpUsed, LastContactHeavy;
+        public int DashSlashMask;
         public byte Archetype, BossPhase;
         public string CallSign;
-        internal int SeenCollect, SeenTool, SeenMend;
+        internal int SeenCollect, SeenTool, SeenMend, SeenPulse, SeenUltimate;
         public float MendUntil;
         internal int SeenJump, SeenWing, SeenDash, QueuedCast, QueuedWing, CutVictims;
         internal float JumpBuffer, CastBuffer, WingBuffer, BladeBuffer;
@@ -302,6 +306,9 @@ namespace Janhyang
                 case SoundKind.Slash:
                 case SoundKind.Hit:
                     return 9;
+                case SoundKind.BurnTick:
+                case SoundKind.HitMarker:
+                    return 9;
                 case SoundKind.Impact:
                     return 14;
                 default:
@@ -315,13 +322,14 @@ namespace Janhyang
                 return false;
             return ear < 2 || k == SoundKind.Scatter || k == SoundKind.Shockwave || k == SoundKind.Shot || k == SoundKind.Burst || k == SoundKind.Capture || k == SoundKind.Transfer ||
                 k==SoundKind.FireImpact || k==SoundKind.Shatter || k==SoundKind.WindReturn || k==SoundKind.BoltClash || k==SoundKind.Airburst || k==SoundKind.Attunement || k==SoundKind.FireJet ||
-                k==SoundKind.BellToll || k==SoundKind.BossPulse || k==SoundKind.FlameSlash || k==SoundKind.StageClear || k==SoundKind.RelicPick || k==SoundKind.StyleUp || k==SoundKind.PerfectDodge;
+                k==SoundKind.BellToll || k==SoundKind.BossPulse || k==SoundKind.FlameSlash || k==SoundKind.StageClear || k==SoundKind.RelicPick || k==SoundKind.StyleUp || k==SoundKind.PerfectDodge ||
+                k==SoundKind.EchoPulse || k==SoundKind.GaleSlash || k==SoundKind.UltActivate || k==SoundKind.MeteorSlam || k==SoundKind.HitMarker;
         }
 
         public static bool RevealsBody(SoundKind kind)
         {
             return kind != SoundKind.Recall && kind != SoundKind.Pickup && kind != SoundKind.FireJet && kind != SoundKind.Impact && kind != SoundKind.Capture && kind != SoundKind.Hit && kind != SoundKind.Plate && kind != SoundKind.CorePing && kind != SoundKind.Transfer && kind!=SoundKind.FireImpact && kind!=SoundKind.BoltClash && kind!=SoundKind.EmberBeat && kind!=SoundKind.Airburst &&
-                kind != SoundKind.BurnTick && kind != SoundKind.BellToll && kind != SoundKind.RelicPick && kind != SoundKind.StyleUp && kind != SoundKind.StageClear && kind != SoundKind.PerfectDodge;
+                kind != SoundKind.BurnTick && kind != SoundKind.BellToll && kind != SoundKind.RelicPick && kind != SoundKind.StyleUp && kind != SoundKind.StageClear && kind != SoundKind.PerfectDodge && kind != SoundKind.HitMarker;
         }
 
         public static bool InView(Fighter p, float x, float z, float yaw, float distanceLimit, int site = 0)
@@ -353,7 +361,7 @@ namespace Janhyang
             public Point2 Search;
         }
         readonly BotMemory[] memories = { new BotMemory(), new BotMemory(), new BotMemory() };
-        public const float GuardWindow = .24f, GuardCooldown = 1.15f, DashWindow = .19f, DashCooldown = 1.35f;
+        public const float GuardWindow = .44f, ParryPerfectWindow = .24f, GuardCooldown = 1.65f, DashWindow = .22f, DashCooldown = 4.2f, PulseCooldown = 6.0f, UltDuration = 7.5f;
         internal readonly int[] BotStyle = new int[3];
         readonly float botRhythm;
         public Arena(int seed = 0)
@@ -453,6 +461,12 @@ namespace Janhyang
                     p.BurnOwner = -1;
                     p.BurnPower = 0;
                     p.AirCutsLeft = 0;
+                    p.ParryPerfectUntil = p.StunUntil = p.MarkedUntil = p.SlowUntil = p.PulseReady = p.UltUntil = p.DashY = 0;
+                    p.LastDashReset = -10;
+                    p.DoubleJumpUsed = p.LastContactHeavy = false;
+                    p.DashSlashMask = p.SeenPulse = p.SeenUltimate = 0;
+                    if (State.Rule != Rule.Gauntlet && State.Rule != Rule.Endless)
+                        p.UltCharge = 0;
                     p.Weapons=State.Rule==Rule.Survival ? 1 : 3;
                     p.Tool=p.LastFind=Supply.None;p.Charges=p.Finds=p.Healed=p.ToolUses=0;
                     p.SeenCollect=p.SeenTool=p.SeenMend=p.Kits=0;p.MendUntil=0;p.AnchorUntil=0;p.FoundAt=-10;
@@ -528,6 +542,9 @@ namespace Janhyang
             }
             if (State.Phase != Phase.Playing)
                 return;
+            Array.Clear(hits, 0, hits.Length);
+            Array.Clear(flameHits,0,flameHits.Length);
+            Array.Clear(pushes,0,pushes.Length);
             foreach (var p in State.Fighters)
                 if (p != null && p.Alive && p.Bot)
                     commands[p.Id] = State.Lesson != Lesson.None ? TrainingPartner(p) : (State.Rule == Rule.Gauntlet || State.Rule == Rule.Endless) ? ArchetypeBotCommand(p) : BotCommand(p);
@@ -535,44 +552,60 @@ namespace Janhyang
                 if (p != null && p.Alive)
                     ApplyMovement(p, commands[p.Id], dt);
             SeparateFighters();
-
-            Array.Clear(hits, 0, hits.Length);
-            Array.Clear(flameHits,0,flameHits.Length);
-            Array.Clear(pushes,0,pushes.Length);
             if(State.Rule==Rule.Survival) FieldActions();
             foreach(var flyer in State.Fighters)
+            {
                 if(flyer!=null && flyer.Alive && flyer.AirCutUntil>State.Time && flyer.WingTier>=2) SweepWind(flyer);
+                if(flyer!=null && flyer.Alive && flyer.DashUntil>State.Time) SweepDashSlash(flyer);
+            }
             foreach (var p in State.Fighters)
                 if (p != null && p.Alive)
                 {
+                    if (!p.Bot && p.UltUntil <= State.Time)
+                        p.UltCharge = Math.Min(100f, p.UltCharge + 1.35f * dt);
                     var c = commands[p.Id];
                     bool tapped = c.Trigger != lastTrigger[p.Id];
                     lastTrigger[p.Id] = c.Trigger;
-                    if(tapped) p.BladeBuffer=State.Time+.17f;
+                    if(tapped) p.BladeBuffer=State.Time+.18f;
                     bool castPressed=c.Cast!=lastCast[p.Id];
                     lastCast[p.Id]=c.Cast;
-                    if(castPressed && !RequestAirburst(p) && p.Sight>0 && State.Time+.16f>=p.FlameReady)
+                    // 시각 0단에서도 즉발 업화 파동(Tier 0) 시전 가능! 시각 1~3단은 예열 후 해당 티어 시전
+                    if(castPressed && !RequestAirburst(p) && State.Time+.16f>=p.FlameReady)
                     {
-                        p.QueuedCast=p.Sight;
-                        p.CastBuffer=Math.Max(State.Time+.17f,p.SightAt+.17f);
+                        if (p.Sight > 0)
+                        {
+                            p.QueuedCast = p.Sight;
+                            p.CastBuffer = Math.Max(State.Time + .17f, p.SightAt + .17f);
+                        }
+                        else if (!p.Bot)
+                        {
+                            p.QueuedCast = -1; // 시각 0단 즉발 업화 파동
+                            p.CastBuffer = State.Time + .17f;
+                        }
                     }
-                    if(p.QueuedCast!=p.Sight || State.Time>p.CastBuffer) p.QueuedCast=0;
-                    bool cast=p.QueuedCast>0 && p.SightPower==p.QueuedCast && State.Time>=p.FlameReady;
-                    if(p.Windup==Strike.Flame && p.SightPower<p.CastTier)
+                    if((p.QueuedCast > 0 && p.QueuedCast != p.Sight) || (p.QueuedCast == -1 && p.Sight > 0) || State.Time > p.CastBuffer) p.QueuedCast = 0;
+                    bool cast = ((p.QueuedCast > 0 && p.SightPower == p.QueuedCast) || (p.QueuedCast == -1 && p.Sight == 0)) && State.Time >= p.FlameReady;
+                    if(p.Windup==Strike.Flame && p.CastTier > 0 && p.SightPower<p.CastTier)
                     {
                         p.CastTier=p.SightPower;
                         if(p.CastTier==0) p.Windup=Strike.None;
                     }
+                    // 패링 당해 경직(스턴) 상태인 경우 공격/시전 강제 중단
+                    if (State.Time < p.StunUntil)
+                    {
+                        p.Windup = Strike.None;
+                        continue;
+                    }
                     if (p.Windup == Strike.Flame)
                     {
-                        float turn = 2.6f * dt;
+                        float turn = 3.6f * dt;
                         p.StrikeYaw = Room.Wrap(p.StrikeYaw + Room.Clamp(Room.Wrap(p.Yaw - p.StrikeYaw), -turn, turn));
                         p.StrikePitch += Room.Clamp(p.Pitch - p.StrikePitch, -turn, turn);
                     }
                     else if (p.Windup == Strike.Blade || p.Windup == Strike.Riposte || p.Windup == Strike.Dive || p.Windup == Strike.Burst)
                     {
                         // 근접 검격 선딜 동안 시선을 부드럽게 추종해 타격감과 조작감 향상
-                        float turn = 4.2f * dt;
+                        float turn = 5.4f * dt;
                         p.StrikeYaw = Room.Wrap(p.StrikeYaw + Room.Clamp(Room.Wrap(p.Yaw - p.StrikeYaw), -turn, turn));
                         p.StrikePitch += Room.Clamp(p.Pitch - p.StrikePitch, -turn, turn);
                     }
@@ -580,19 +613,22 @@ namespace Janhyang
                     {
                         if (p.Windup==Strike.Flame) ReleaseFlame(p); else ResolveStrike(p);
                     }
-                    else if (p.Windup == Strike.None && State.Time >= p.GuardUntil && State.Time >= p.DashUntil && State.Time>=p.BrokenUntil && !p.Blocking)
+                    else if (State.Time >= p.BrokenUntil && !p.Blocking)
                     {
-                        if(cast && (State.Time>=p.NextAttack || p.LinkUntil>State.Time))
+                        // 오버워치식 즉시 캔슬: 업화 스킬은 평타 선딜·후딜 중에도 즉시 연계 캔슬!
+                        bool canCancelForFlame = p.Windup == Strike.None || (!p.Bot && p.Windup == Strike.Blade);
+                        if(cast && canCancelForFlame && State.Time >= p.GuardUntil && (State.Time >= p.NextAttack || p.LinkUntil > State.Time || !p.Bot))
                         {
                             if(p.LinkUntil>State.Time && State.Time<p.NextAttack)
                             {
                                 p.Stats.Links++;
-                                if(!p.Bot) AwardStyle(p, 180, "검 → 화염 연계!", 0xFF9F59);
+                                if(!p.Bot) AwardStyle(p, 180, Loc.T("검 → 업화 캔슬!", "BLADE → FLAME CANCEL!"), 0xFF9F59);
                             }
-                            p.QueuedCast=0;p.LinkUntil=0;
-                            BeginFlame(p);
+                            int tier = p.QueuedCast == -1 ? 0 : p.QueuedCast;
+                            p.QueuedCast=0; p.LinkUntil=0;
+                            BeginFlame(p, tier);
                         }
-                        else if(State.Time>=p.NextAttack && (c.Fire || p.BladeBuffer>=State.Time))
+                        else if(p.Windup == Strike.None && State.Time >= p.GuardUntil && State.Time >= p.DashUntil && State.Time>=p.NextAttack && (c.Fire || p.BladeBuffer>=State.Time))
                         {
                             BeginStrike(p,p.BladeBuffer>=State.Time);
                             p.BladeBuffer=0;
@@ -765,27 +801,77 @@ namespace Janhyang
             float ox = p.X, oz = p.Z;
             Point2 direction = Motion.Direction(c, p.Yaw);
             bool guard = c.Guard != lastGuard[p.Id], dash = c.Dash != lastDash[p.Id];
+            bool pulse = c.Pulse != p.SeenPulse, ult = c.Ultimate != p.SeenUltimate;
             lastGuard[p.Id] = c.Guard;
             lastDash[p.Id] = p.SeenDash = c.Dash;
-            if (p.Windup == Strike.None && State.Time >= p.GuardUntil && State.Time >= p.DashUntil && State.Time>=p.BrokenUntil && State.Time>=p.WhiffUntil)
+            p.SeenPulse = c.Pulse;
+            p.SeenUltimate = c.Ultimate;
+            bool stunned = State.Time < p.StunUntil;
+            bool freeState = !stunned && State.Time >= p.BrokenUntil;
+            // 오버워치식 즉시 캔슬! 평타/화염 선딜·후딜·헛방 중에도 우클릭 정밀 패링과 질풍참(Shift)을 즉시 발동 가능!
+            if (freeState)
             {
-                if (dash && State.Time >= p.DashReady)
+                if (guard && p.Weapon == 0 && State.Time >= p.GuardReady)
                 {
-                    Point2 heading = Motion.DashDirection(direction, p.Yaw);
-                    p.DashX = heading.X;
-                    p.DashZ = heading.Z;
-                    p.DashUntil = State.Time + DashWindow;
-                    p.DashReady = State.Time + DashCooldown * (Relics.Has(p, RelicId.IronPoise) ? .70f : 1f);
+                    p.Windup = Strike.None;
+                    p.WhiffUntil = 0;
+                    p.DashUntil = Math.Min(p.DashUntil, State.Time);
+                    float metaGrace = p.Bot ? 0f : Meta.ParryWindowBonus;
+                    float relicGrace = Relics.Has(p, RelicId.GaleRiposte) ? .08f : 0f;
+                    p.ParryPerfectUntil = State.Time + ParryPerfectWindow + metaGrace + relicGrace;
+                    p.GuardUntil = State.Time + GuardWindow + metaGrace + relicGrace;
+                    p.GuardReady = State.Time + GuardCooldown;
+                    Emit(p, SoundKind.DrawBlade, p.X, p.Z, p.Altitude + 1.25f);
+                }
+                else if (dash && State.Time >= p.DashReady && State.Time >= p.DashUntil)
+                {
+                    // 오버워치 겐지 질풍참! 전진/중립 입력 시 바라보는 3D 에임 방향으로 공중 포함 초고속 관통 돌진 베기!
+                    p.Windup = Strike.None;
+                    p.WhiffUntil = 0;
+                    p.GuardUntil = Math.Min(p.GuardUntil, State.Time);
+                    bool strafeOnly = Math.Abs(c.Side) > .25f && c.Forward <= 0f;
+                    if (strafeOnly)
+                    {
+                        Point2 heading = Motion.DashDirection(direction, p.Yaw);
+                        p.DashX = heading.X;
+                        p.DashZ = heading.Z;
+                        p.DashY = 0;
+                    }
+                    else
+                    {
+                        float cp = Room.Cos(p.Pitch);
+                        p.DashX = Room.Sin(p.Yaw) * cp;
+                        p.DashZ = Room.Cos(p.Yaw) * cp;
+                        p.DashY = Room.Sin(p.Pitch);
+                        if (p.Altitude <= Room.Support(p.X, p.Z, .31f, State.Site) + .06f && p.DashY < 0)
+                        {
+                            float hLen = Room.Len(p.DashX, p.DashZ);
+                            if (hLen > .01f) { p.DashX /= hLen; p.DashZ /= hLen; }
+                            p.DashY = 0;
+                        }
+                    }
+                    bool ultOn = p.UltUntil > State.Time;
+                    p.DashSlashMask = 0;
+                    p.DashUntil = State.Time + DashWindow + (p.EarPower >= 2 ? .03f : 0f);
+                    float cd = ultOn ? 1.45f : DashCooldown * (Relics.Has(p, RelicId.IronPoise) ? .70f : 1f);
+                    p.DashReady = State.Time + cd;
+                    Emit(p, SoundKind.GaleSlash, p.X, p.Z, p.Altitude + 1.15f, p.Yaw);
                     Emit(p, SoundKind.Dash, p.X, p.Z);
                     CheckPerfectDodge(p);
                 }
-                else if (guard && p.Weapon == 0 && State.Time >= p.GuardReady)
+                else if (pulse && !p.Bot && State.Time >= p.PulseReady)
                 {
-                    float metaGrace = p.Bot ? 0f : Meta.ParryWindowBonus;
-                    p.GuardUntil = State.Time + GuardWindow + metaGrace + (Relics.Has(p, RelicId.GaleRiposte) ? .08f : 0f);
-                    p.GuardReady = State.Time + GuardCooldown;
+                    p.Windup = Strike.None;
+                    p.WhiffUntil = 0;
+                    TriggerEchoPulse(p);
+                }
+                else if (ult && !p.Bot)
+                {
+                    TriggerUltimate(p);
                 }
             }
+            if (stunned)
+                direction = new Point2(direction.X * .15f, direction.Z * .15f);
             Parkour.Travel(p,direction,c.Quiet,State.Time,State.Site,dt);
             p.Moving = Room.Len(p.X - ox, p.Z - oz) > dt * .4f;
             p.Fast = p.Moving && (!c.Quiet || State.Time < p.DashUntil);
@@ -843,24 +929,36 @@ namespace Janhyang
             }
         }
 
-        public static float WindupTime(Strike strike)
+        public static float WindupTime(Strike strike, bool isBot = false)
         {
-            if(strike==Strike.Flame) return .36f;
-            if(strike==Strike.Riposte) return .13f;
-            if(strike==Strike.Dive) return .18f;
-            return strike == Strike.Shot ? .34f : strike == Strike.Burst ? .19f : .24f;
+            if(strike==Strike.Flame) return isBot ? .38f : .15f;
+            if(strike==Strike.Riposte) return .09f;
+            if(strike==Strike.Dive) return .15f;
+            if(strike==Strike.Shot) return .30f;
+            if(strike==Strike.Burst) return .16f;
+            // 플레이어는 0.13초 초고속 반응, 적 봇은 0.40초 선딜로 패링 타이밍 가독성 극대화!
+            return isBot ? .40f : .13f;
         }
 
         void BeginStrike(Fighter p, bool deliberate)
         {
             bool gambit = p.SightPower == 3 && p.EarPower == 3 && !p.GambitSpent;
-            p.Windup = gambit ? Strike.Burst : p.Weapon > 0 ? Strike.Shot : p.CounterUntil>State.Time ? Strike.Riposte : p.WingTier>0 && p.Altitude>.52f && p.Pitch<-.13f ? Strike.Dive : Strike.Blade;
+            float ground = Room.Support(p.X, p.Z, .31f, State.Site);
+            bool canDive = !p.Bot ? (p.Altitude > ground + .62f && p.Pitch < -.18f) : (p.WingTier > 0 && p.Altitude > .52f && p.Pitch < -.13f);
+            p.Windup = gambit ? Strike.Burst : p.Weapon > 0 ? Strike.Shot : p.CounterUntil>State.Time ? Strike.Riposte : canDive ? Strike.Dive : Strike.Blade;
             if(p.Windup==Strike.Riposte) p.CounterUntil=0;
-            if(p.Windup==Strike.Blade) p.Combo=deliberate && State.Time-p.LastBlade<1.45f ? p.Combo%3+1 : 1;
+            if(p.Windup==Strike.Blade) p.Combo=deliberate && State.Time-p.LastBlade<1.55f ? p.Combo%3+1 : 1;
             else p.Combo=0;
-            p.StrikeAt = State.Time + WindupTime(p.Windup);
+            float speedScale = p.UltUntil > State.Time ? .76f : 1f;
+            p.StrikeAt = State.Time + WindupTime(p.Windup, p.Bot) * speedScale;
             p.StrikeYaw = p.Yaw;
             p.StrikePitch = p.Pitch;
+            // 근접 평타 시작 시 부드러운 전진 스텝(관성 연결)
+            if (!p.Bot && (p.Windup == Strike.Blade || p.Windup == Strike.Riposte) && p.Altitude <= ground + .08f)
+            {
+                p.PushX += Room.Sin(p.Yaw) * 2.4f;
+                p.PushZ += Room.Cos(p.Yaw) * 2.4f;
+            }
             if (gambit)
                 p.GambitSpent = true;
             Emit(p, gambit ? SoundKind.DrawBurst : p.Windup == Strike.Shot ? SoundKind.ChargeShot : SoundKind.DrawBlade, p.X, p.Z);
@@ -869,23 +967,28 @@ namespace Janhyang
         void ResolveStrike(Fighter p)
         {
             bool gambit = p.Windup == Strike.Burst, gun = p.Windup == Strike.Shot, counter=p.Windup==Strike.Riposte;
-            bool dive=p.Windup==Strike.Dive && p.EarPower>0;
+            bool dive=p.Windup==Strike.Dive;
+            bool ultActive = p.UltUntil > State.Time;
             if(dive) {p.WingTier=0;p.WingUntil=State.Time;}
             p.LastStrike = p.Windup;
             p.Windup = Strike.None;
             p.LastAttack = State.Time;
             p.LinkUntil=0;
-            p.NextAttack = State.Time + (gun ? (p.Weapon==2 ? .82f : 1.15f) : gambit ? .65f : .36f);
+            p.NextAttack = State.Time + (gun ? (p.Weapon==2 ? .82f : 1.15f) : gambit ? .58f : ultActive ? .20f : .27f);
             if(gun && p.Weapon==2) { ScatterShot(p);return; }
-            Cue release = Emit(p, gambit ? SoundKind.Burst : gun ? SoundKind.Shot : counter ? SoundKind.Counter : SoundKind.Slash, p.X, p.Z, p.Altitude+(gun ? 1.55f : 1.12f), p.StrikeYaw);
-            if(dive) release.Variant=p.EarPower;
-            // 시각 2단 이상 검격 시 전방 화염 검기 추가 방출!
-            if (!gun && !gambit && p.SightPower >= 2)
-                ReleaseFlameSlash(p);
+            Cue release = Emit(p, gambit ? SoundKind.Burst : gun ? SoundKind.Shot : counter ? SoundKind.Counter : dive ? SoundKind.MeteorSlam : SoundKind.Slash, p.X, p.Z, p.Altitude+(gun ? 1.55f : 1.12f), p.StrikeYaw);
+            if(dive) release.Variant=Math.Max(1, p.EarPower);
+            else release.Variant = p.Combo;
+            // 3연격 마무리 · 궁극기 각성 중 모든 평타 · 시각 2단+ 평타 시 전방 검기 방출!
+            if (!gun && !gambit && (p.SightPower >= 2 || ultActive || (!p.Bot && p.Combo == 3)))
+                ReleaseFlameSlash(p, ultActive ? 3 : Math.Max(1, p.SightPower));
+            // 공중 강습 찍기(Meteor Slam): 착지 지점 반경 4.2m 광역 충격파 폭발!
+            if (dive && !p.Bot)
+                ResolveMeteorSlam(p);
             float dx = Room.Sin(p.StrikeYaw), dz = Room.Cos(p.StrikeYaw);
             float slope=(float)Math.Tan(p.StrikePitch), eye=1.55f+p.Altitude;
             float wall = Powers.Obstacle(p.X,eye,p.Z,dx,slope,dz,State.Rule==Rule.Survival ? 38 : 23,State.Site);
-            float nearest = gun ? wall + .01f : dive ? 2.65f : gambit ? 3.55f : 2.15f + p.SightPower * .14f + (counter || p.Combo==3 ? .34f:0);
+            float nearest = gun ? wall + .01f : dive ? 3.25f : gambit ? 4.2f : (p.Bot ? 2.15f : 2.65f) + p.SightPower * .16f + (counter || p.Combo==3 ? .40f : 0) + (ultActive ? .60f : 0);
             Fighter victim = null;
             foreach (var other in State.Fighters)
             {
@@ -902,10 +1005,11 @@ namespace Janhyang
                 else
                 {
                     float height=other.Altitude-p.Altitude, length=Room.Len(d,height);
-                    if((dive ? other.Altitude>p.Altitude+.85f : Math.Abs(other.Altitude-p.Altitude-slope*d)>1.15f) ||
+                    if((dive ? other.Altitude>p.Altitude+1.1f : Math.Abs(other.Altitude-p.Altitude-slope*d)>1.35f) ||
                         length>.01f && Powers.Obstacle(p.X,p.Altitude+1.0f,p.Z,x/length,height/length,z/length,length,State.Site)<length-.08f) continue;
                     float angle = Math.Abs(Room.Wrap(Room.Angle(x, z) - p.StrikeYaw));
-                    if (d > nearest || !(dive && d<1.25f) && angle > (gambit ? .88f : .74f + .05f * p.SightPower) || !dive && Math.Abs(p.StrikePitch) > .92f)
+                    float cone = gambit ? 1.05f : (p.Bot ? .74f : .95f) + .05f * p.SightPower;
+                    if (d > nearest || !(dive && d<1.65f) && angle > cone || !dive && Math.Abs(p.StrikePitch) > 1.02f)
                         continue;
                     nearest = d;
                 }
@@ -925,22 +1029,47 @@ namespace Janhyang
             if (victim != null)
             {
                 float incoming = Room.Angle(p.X - victim.X, p.Z - victim.Z);
-                if (!gun && !gambit && victim.GuardUntil > State.Time && Math.Abs(Room.Wrap(incoming - victim.Yaw)) <= 1.02f)
+                if (!gun && !gambit && victim.GuardUntil > State.Time && Math.Abs(Room.Wrap(incoming - victim.Yaw)) <= 1.15f)
                 {
-                    victim.Parries++;
-                    victim.LastParry = State.Time;
-                    victim.CounterUntil=State.Time+1.15f;
-                    int pHeal = (victim.Bot ? 0 : Meta.ParryHeal) + (Relics.Has(victim, RelicId.GaleRiposte) ? 18 : 0);
-                    if (pHeal > 0) victim.Hp = Math.Min(victim.MaxHp, victim.Hp + pHeal);
-                    p.NextAttack = State.Time + .88f;
-                    p.Combo=0;p.LastBlade=-10;p.WhiffUntil=State.Time+.34f;
-                    Emit(victim, SoundKind.Parry, victim.X, victim.Z);
-                    if (!victim.Bot)
+                    bool perfect = victim.ParryPerfectUntil >= State.Time;
+                    if (perfect)
                     {
-                        TriggerHitstop(.072f);
-                        AwardStyle(victim, 220, Loc.T("완벽한 받아치기!", "PERFECT PARRY!"), 0x8AF7E8);
+                        // 저스트 패링 성공: 공격 완전 무효 + 공격자 1.05초 스턴 + 패링 쿨 0초 초기화 + 질풍참 쿨 -2초 + 반격 일섬 장전!
+                        victim.Parries++;
+                        victim.LastParry = State.Time;
+                        victim.CounterUntil = State.Time + 1.45f;
+                        victim.GuardUntil = State.Time; // 패링 성공 즉시 스탠스 해제 → 0프레임 반격 일섬 가능!
+                        victim.GuardReady = State.Time; // 성공 시 패링 쿨타임 즉시 초기화!
+                        victim.DashReady = Math.Max(State.Time, victim.DashReady - 2.0f);
+                        if (!victim.Bot && victim.UltUntil <= State.Time)
+                            victim.UltCharge = Math.Min(100f, victim.UltCharge + 15f);
+                        int pHeal = (victim.Bot ? 0 : 8 + Meta.ParryHeal) + (Relics.Has(victim, RelicId.GaleRiposte) ? 18 : 0);
+                        if (pHeal > 0) victim.Hp = Math.Min(victim.MaxHp, victim.Hp + pHeal);
+                        p.StunUntil = State.Time + 1.05f;
+                        p.NextAttack = State.Time + 1.05f;
+                        p.Combo = 0; p.LastBlade = -10;
+                        QueuePush(victim, p, 1.8f, true);
+                        Emit(victim, SoundKind.Parry, victim.X, victim.Z);
+                        if (!victim.Bot)
+                        {
+                            TriggerHitstop(.075f);
+                            AwardStyle(victim, 260, Loc.T("완벽 패링! · 쿨 초기화", "PERFECT PARRY! · RESET"), 0xFFE38A);
+                        }
+                        return;
                     }
-                    return;
+                    else
+                    {
+                        // 일반 튕겨내기(0.24~0.44초 구간): 피해 80% 경감 + 적 밀쳐내기 + 패링 쿨 절반 반환
+                        victim.GuardReady = Math.Max(State.Time, victim.GuardReady - GuardCooldown * .5f);
+                        if (!victim.Bot && victim.UltUntil <= State.Time)
+                            victim.UltCharge = Math.Min(100f, victim.UltCharge + 6f);
+                        QueuePush(victim, p, 6.5f, false);
+                        Emit(victim, SoundKind.Shield, victim.X, victim.Z);
+                        int chip = Math.Max(2, (int)Math.Ceiling(Powers.BladeDamage(p.Combo) * .20f));
+                        hits[p.Id, victim.Id] += chip;
+                        if (!victim.Bot) AwardStyle(victim, 110, Loc.T("튕겨내기", "DEFLECT"), 0x8AF7E8);
+                        return;
+                    }
                 }
                 int baseRaw;
                 if (gambit)
@@ -949,9 +1078,11 @@ namespace Janhyang
                 }
                 else
                 {
-                    int core = gun ? (State.Rule==Rule.Survival ? 38 : 30) : dive ? 40 + 10 * p.EarPower : counter ? 62 : Powers.BladeDamage(p.Combo);
+                    int core = gun ? (State.Rule==Rule.Survival ? 38 : 30) : dive ? 46 + 10 * p.EarPower : counter ? 62 : Powers.BladeDamage(p.Combo);
                     // 시각 단계별 강력한 공격력 증폭! (시각을 포기할수록 강해진다)
                     float dmgF = core * Powers.SightDamageMult[p.SightPower];
+                    if (ultActive) dmgF *= 1.32f;
+                    if (victim.MarkedUntil > State.Time) dmgF *= 1.35f; // 잔향 표식(+35%)
                     if (counter && Relics.Has(p, RelicId.GaleRiposte)) dmgF *= 1.40f;
                     if (dive && p.EarPower >= 3) dmgF *= 1.25f;
                     if (p.PhantomEmpoweredUntil > State.Time) { dmgF *= 1.50f; p.PhantomEmpoweredUntil = 0; }
@@ -966,20 +1097,21 @@ namespace Janhyang
                     baseRaw = (int)Math.Ceiling(dmgF);
                 }
                 if(counter) p.Stats.Counters++;
-                bool heavyStrike = dive || counter || p.Combo == 3 || p.SightPower >= 3;
+                bool heavyStrike = dive || counter || p.Combo == 3 || p.SightPower >= 3 || ultActive || victim.MarkedUntil > State.Time;
                 int dealt = gambit ? baseRaw : GuardDamage(victim, p.X, p.Z, baseRaw, heavyStrike);
                 if (Relics.Has(victim, RelicId.WindShield) && victim.WingTier > 0)
                     dealt = Math.Max(1, (int)Math.Ceiling(dealt * .55f));
                 hits[p.Id,victim.Id]+=dealt;
-                if (!gun && p.SightPower >= 1) ApplyBurn(p, victim, p.SightPower);
-                if (!p.Bot) TriggerHitstop(gambit ? .105f : heavyStrike ? .054f : .034f);
+                if (!p.Bot) p.LastContactHeavy = heavyStrike;
+                if (!gun && (p.SightPower >= 1 || ultActive)) ApplyBurn(p, victim, ultActive ? Math.Max(2, p.SightPower) : p.SightPower);
+                if (!p.Bot) TriggerHitstop(gambit ? .105f : heavyStrike ? .048f : .026f);
                 if (gambit)
                 {
                     State.SlowmoUntil = State.Time + .32f;
                     Emit(p, SoundKind.BellToll, victim.X, victim.Z, victim.Altitude + 1.5f);
                     if (Relics.Has(p, RelicId.FinalSilence))
                     {
-                        p.FlameReady = p.WingReady = p.DashReady = State.Time;
+                        p.FlameReady = p.WingReady = p.DashReady = p.PulseReady = State.Time;
                         p.Hp = Math.Min(p.MaxHp, p.Hp + 40);
                     }
                     if (!p.Bot) AwardStyle(p, 600, Loc.T("잔향의 일섬!", "ABSOLUTE SILENCE!"), 0xD6A6FF);
@@ -987,7 +1119,7 @@ namespace Janhyang
                 else if (dive)
                 {
                     QueuePush(p, victim, 10f, true);
-                    if (!p.Bot) AwardStyle(p, 260, Loc.T("천공 급강하!", "SKY DIVE!"), 0x7DE2D1);
+                    if (!p.Bot) AwardStyle(p, 260, Loc.T("천공 강습 찍기!", "METEOR SLAM!"), 0x7DE2D1);
                 }
                 else if (counter && !p.Bot) AwardStyle(p, 240, Loc.T("반격 일격!", "RIPOSTE!"), 0xFFE39E);
                 else if (p.Combo == 3 && !p.Bot) AwardStyle(p, 150, Loc.T("3연계 마무리", "FINISHER"), 0xF5A864);
@@ -995,15 +1127,21 @@ namespace Janhyang
 
                 if(p.LastStrike==Strike.Blade && dealt==baseRaw)
                 {
-                    p.LastBlade=State.Time;p.LinkUntil=State.Time+.42f;
-                    if(p.Combo==3) QueuePush(p,victim,5.5f,false);
+                    p.LastBlade=State.Time;p.LinkUntil=State.Time+.48f;
+                    if(p.Combo==3) QueuePush(p,victim,6.2f,false);
                 }
                 else if(p.LastStrike==Strike.Blade) {p.LastBlade=-10;p.Combo=0;}
             }
             else if(p.LastStrike==Strike.Blade)
             {
-                p.LastBlade=-10;p.Combo=0;
-                p.WhiffUntil=State.Time+.26f;p.NextAttack=State.Time+.54f;
+                // 플레이어 헛방 시 이동속도 급감 페널티(WhiffUntil) 완전 제거! 콤보만 리셋해 흐름 유지
+                p.Combo = 0;
+                p.LastBlade = -10;
+                if (p.Bot)
+                {
+                    p.WhiffUntil = State.Time + .22f;
+                    p.NextAttack = State.Time + .52f;
+                }
                 p.Stats.Whiffs++;
             }
         }
@@ -1045,6 +1183,12 @@ namespace Janhyang
                         attacker.Stats.Damage[attacker.SightPower]+=credited;
                         attacker.Stats.FireDamage+=Math.Min(credited,flameHits[i,id]);
                         attacker.LastContact = State.Time;
+                        if (!attacker.Bot && credited > 0)
+                        {
+                            if (attacker.UltUntil <= State.Time)
+                                attacker.UltCharge = Math.Min(100f, attacker.UltCharge + credited * .55f);
+                            Emit(attacker, SoundKind.HitMarker, victim.X, victim.Z, victim.Altitude + 1.35f);
+                        }
                         // 잔향의 흡혈 각인: 감각 차단 중 피해의 18% 체력 흡수
                         if (credited > 0 && Relics.Has(attacker, RelicId.SiphonEcho) && (attacker.SightPower > 0 || attacker.EarPower > 0))
                         {

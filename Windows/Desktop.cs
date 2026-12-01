@@ -248,7 +248,8 @@ namespace Janhyang.Desktop
                 game.Net.Local.Forward = (Held(Keys.W) ? 1 : 0) - (Held(Keys.S) ? 1 : 0);
                 game.Net.Local.Side = (Held(Keys.D) ? 1 : 0) - (Held(Keys.A) ? 1 : 0);
                 game.Net.Local.Quiet = Held(Keys.ControlKey) || Held(Keys.LControlKey) || Held(Keys.RControlKey);
-                game.Net.Local.Block = Held(Keys.G) || (Control.MouseButtons & MouseButtons.Right)!=0;
+                // 우클릭 꾹 누르기 무한 방어 삭제 → 정밀 패링(Guard) 전용!
+                game.Net.Local.Block = false;
                 game.Aim(((Held(Keys.Right) ? 1 : 0) - (Held(Keys.Left) ? 1 : 0)) * dt * 1.9f, ((Held(Keys.Up) ? 1 : 0) - (Held(Keys.Down) ? 1 : 0)) * dt * 1.4f);
                 if (captured)
                 {
@@ -487,14 +488,17 @@ namespace Janhyang.Desktop
                 game.Weapon(0);
             if (e.KeyCode == Keys.D2 || e.KeyCode == Keys.NumPad2)
                 game.Weapon(1);
-            if (e.KeyCode == Keys.F)
+            if (e.KeyCode == Keys.F || e.KeyCode == Keys.ShiftKey || e.KeyCode == Keys.LShiftKey)
                 game.Dash();
-            if (e.KeyCode == Keys.G)
-                game.Guard();
+            if (e.KeyCode == Keys.Z || e.KeyCode == Keys.G)
+                game.Ultimate();
             if (e.KeyCode == Keys.Space)
                 game.Jump();
             if (e.KeyCode == Keys.V)
-                game.Decoy();
+            {
+                if (game.Net.State != null && game.Net.State.Rule == Rule.Survival) game.Decoy();
+                else game.EchoPulse();
+            }
             if(e.KeyCode==Keys.T) game.Collect();
             if(e.KeyCode==Keys.H) game.Mend();
             if(e.KeyCode==Keys.B) game.UseSupply();

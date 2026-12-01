@@ -90,7 +90,7 @@ namespace Janhyang
     public sealed class Fireball
     {
         public int Id, Owner, Tier;
-        public bool Returned;
+        public bool Returned, WindPowered;
         internal bool BurstRequested;
         internal float NextBeat;
         public float X, Y, Z, VX, VY, VZ, Left;
@@ -101,49 +101,49 @@ namespace Janhyang
     {
         public static readonly string[] FlameNames =
         {
-            "잠김",
+            "업화 파동",
             "불꽃 분사",
             "화염탄",
             "태양 폭발탄"
         };
         public static readonly string[] WingNames =
         {
-            "잠김",
+            "천공 도약",
             "질풍 도약",
             "질풍 활공",
             "천공 비행"
         };
         public static readonly float[] AirTime =
         {
-            0,
+            .65f,
             .90f,
             2.20f,
             3.80f
         };
         public static readonly float[] WingDelay =
         {
-            0,
+            3.2f,
             2.6f,
             3.8f,
             4.8f
         };
         public static readonly float[] FireDelay =
         {
-            0,
+            2.60f,
             1.60f,
             2.35f,
             3.30f
         };
         public static readonly int[] FireDamage =
         {
-            0,
+            36,
             42,
             62,
             92
         };
         public static readonly float[] Range =
         {
-            0,
+            6.2f,
             4.8f,
             14f,
             18.5f
@@ -155,16 +155,16 @@ namespace Janhyang
             1.50f,
             1.85f
         };
-        public static int BladeDamage(int hit) { return hit == 3 ? 36 : hit == 2 ? 27 : 22; }
+        public static int BladeDamage(int hit) { return hit == 3 ? 40 : hit == 2 ? 29 : 24; }
         public static float Attune(int tier, Fighter p = null)
         {
-            float baseTime = tier == 1 ? .18f : tier == 2 ? .42f : .72f;
+            float baseTime = tier == 1 ? .10f : tier == 2 ? .22f : .38f;
             return Relics.Has(p, RelicId.SharpAttune) ? baseTime * .65f : baseTime;
         }
 
         public static float Charge(int tier)
         {
-            return tier == 1 ? .15f : .22f + .03f * tier;
+            return tier == 0 ? .11f : tier == 1 ? .14f : .20f + .03f * tier;
         }
 
         public static float BoltSpeed(int tier, Fighter p = null)
@@ -177,20 +177,22 @@ namespace Janhyang
         {
             switch (tier)
             {
+                case 0: return Loc.T("업화 파동", "Ember Wave");
                 case 1: return Loc.T("불꽃 분사", "Flame Jet");
                 case 2: return Loc.T("화염탄", "Fireball");
                 case 3: return Loc.T("태양 폭발탄", "Solar Nova");
-                default: return Loc.T("잠김", "Locked");
+                default: return Loc.T("업화 파동", "Ember Wave");
             }
         }
         public static string WingName(int tier)
         {
             switch (tier)
             {
+                case 0: return Loc.T("천공 도약", "Sky Leap");
                 case 1: return Loc.T("질풍 도약", "Gale Leap");
                 case 2: return Loc.T("질풍 활공", "Wind Glide");
                 case 3: return Loc.T("천공 비행", "Sky Flight");
-                default: return Loc.T("잠김", "Locked");
+                default: return Loc.T("천공 도약", "Sky Leap");
             }
         }
         public static float AirDuration(int tier, Fighter p = null, float metaMult = 1f)
@@ -210,8 +212,10 @@ namespace Janhyang
 
         public static float Travel(Fighter p, bool quiet, float time)
         {
-            float speed = Motion.Speed(quiet, p.EarPower, p.Windup != Strike.None || time < p.GuardUntil || p.Blocking);
+            float speed = Motion.Speed(quiet, p.EarPower, p.Blocking);
             if(time<p.WhiffUntil) speed*=.58f;
+            if(time<p.SlowUntil) speed*=.62f;
+            if(time<p.UltUntil) speed*=1.28f;
             if (time < p.BrokenUntil)
                 return speed * .42f;
             float airBoost = p.WingTier == 0 ? 1f : (1 + .14f * p.WingTier) * (Relics.Has(p, RelicId.SkyFeather) ? 1.15f : 1f);
@@ -263,7 +267,23 @@ namespace Janhyang
             if(launch)
             {
                 p.Stats.Flights[p.WingTier]++;
-                if(!p.Bot && p.WingTier>=2) AwardStyle(p, 70 + 25 * p.WingTier, p.WingTier == 3 ? "천공 비상" : "질풍 활공", 0x7DE2D1);
+                if (p.WingTier == 0 && !p.Bot)
+                {
+                    // 천공 도약 상승 충격파: 주변 3.8m 적 18 피해 + 에어본!
+                    Emit(p, SoundKind.Shockwave, p.X, p.Z, p.Altitude + .3f);
+                    foreach (var q in State.Fighters)
+                    {
+                        if (q == null || q == p || !q.Alive) continue;
+                        if (Room.Len(q.X - p.X, q.Z - p.Z) < 3.8f)
+                        {
+                            hits[p.Id, q.Id] += 18;
+                            q.Vertical = Math.Max(q.Vertical, 5.2f);
+                            QueuePush(p, q, 7.5f, false);
+                        }
+                    }
+                    AwardStyle(p, 90, Loc.T("천공 도약!", "SKY LEAP!"), 0x7DE2D1);
+                }
+                else if(!p.Bot && p.WingTier>=2) AwardStyle(p, 70 + 25 * p.WingTier, p.WingTier == 3 ? "천공 비상" : "질풍 활공", 0x7DE2D1);
             }
             if(action==SoundKind.WallKick)
             {
@@ -308,9 +328,9 @@ namespace Janhyang
             return Math.Max(1, (int)Math.Ceiling(raw * (Relics.Has(defender, RelicId.IronPoise) ? .20f : .28f)));
         }
 
-        void BeginFlame(Fighter p)
+        void BeginFlame(Fighter p, int tier = -1)
         {
-            p.CastTier = p.SightPower;
+            p.CastTier = tier >= 0 ? tier : p.SightPower;
             p.Windup = Strike.Flame;
             p.StrikeAt = State.Time + Powers.Charge(p.CastTier);
             p.StrikeYaw = p.Yaw;
@@ -325,9 +345,7 @@ namespace Janhyang
             p.Windup = Strike.None;
             p.LastStrike = Strike.Flame;
             p.LastAttack = State.Time;
-            p.NextAttack = State.Time + .30f;
-            if (tier == 0)
-                return;
+            p.NextAttack = State.Time + (tier == 0 ? .22f : .26f);
             p.Stats.Casts[tier]++;
             float yaw = p.StrikeYaw, pitch = p.StrikePitch, dx = Room.Sin(yaw) * Room.Cos(pitch), dz = Room.Cos(yaw) * Room.Cos(pitch), dy = Room.Sin(pitch), eye = p.Altitude + 1.38f;
             var cue = Emit(p, SoundKind.FireCast, p.X, p.Z, eye, yaw);
@@ -340,6 +358,37 @@ namespace Janhyang
             {
                 float speed = Powers.BoltSpeed(tier, p);
                 State.Flames.Add(new Fireball { Id=cue.Id, Owner = p.Id, Tier = tier, X = p.X, Y = eye, Z = p.Z, VX = dx * speed, VY = dy * speed, VZ = dz * speed, Left = Powers.Range[tier] });
+                return;
+            }
+
+            // 시각 0단: 즉발 '업화 파동' (전방 6.2m 넓은 부채꼴 화염 베기 + 화상!)
+            if (tier == 0)
+            {
+                var waveCue = Emit(p, SoundKind.FlameSlash, p.X, p.Z, eye, yaw);
+                waveCue.Variant = 1;
+                waveCue.EndX = cue.EndX; waveCue.EndY = cue.EndY; waveCue.EndZ = cue.EndZ;
+                float rawF = Powers.FireDamage[0] * (p.Bot ? 1f : Meta.FireMult) * (p.UltUntil > State.Time ? 1.30f : 1f);
+                if (Relics.Has(p, RelicId.EmberBlade)) rawF *= 1.30f;
+                bool hit0 = false;
+                foreach (var q in State.Fighters)
+                {
+                    if (q == null || !q.Alive || q == p) continue;
+                    float rx = q.X - p.X, rz = q.Z - p.Z, rh = q.Altitude + 1.0f - eye, d = (float)Math.Sqrt(rx * rx + rz * rz + rh * rh);
+                    if (d < .01f || d > Powers.Range[0] || (rx * dx + rz * dz + rh * dy) / d < .72f || Powers.Obstacle(p.X, eye, p.Z, rx / d, rh / d, rz / d, d, State.Site) < d - .12f)
+                        continue;
+                    int dmg = (int)Math.Ceiling(rawF * (q.MarkedUntil > State.Time ? 1.35f : 1f));
+                    if (FlameHit(p, q, 1, p.X, p.Z, dmg))
+                    {
+                        hit0 = true;
+                        QueuePush(p, q, 11f, false);
+                    }
+                }
+                if (hit0)
+                {
+                    p.Stats.Contacts[0]++;
+                    p.LastContactHeavy = true;
+                    if (!p.Bot) { TriggerHitstop(.040f); AwardStyle(p, 150, Loc.T("업화 파동!", "EMBER WAVE!"), 0xFF8C4B); }
+                }
                 return;
             }
 
@@ -399,6 +448,145 @@ namespace Janhyang
             flameHits[p.Id, q.Id] += damage;
             ApplyBurn(p, q, tier);
             return true;
+        }
+
+        // 오버워치 겐지식 질풍참(Shift/F): 3D 관통 돌진 경로상 모든 적 베기!
+        void SweepDashSlash(Fighter p)
+        {
+            if (p.Bot) return;
+            foreach (var q in State.Fighters)
+            {
+                if (q == null || q == p || !q.Alive || (p.DashSlashMask & (1 << q.Id)) != 0)
+                    continue;
+                float dx = q.X - p.X, dz = q.Z - p.Z, dh = (q.Altitude + .95f) - (p.Altitude + .95f);
+                float dist = (float)Math.Sqrt(dx * dx + dz * dz + dh * dh);
+                if (dist > 1.85f) continue;
+                p.DashSlashMask |= 1 << q.Id;
+                float rawF = (36f + p.EarPower * 7f) * Powers.SightDamageMult[p.SightPower];
+                if (p.UltUntil > State.Time) rawF *= 1.32f;
+                if (q.MarkedUntil > State.Time) rawF *= 1.35f;
+                int raw = (int)Math.Ceiling(rawF);
+                int dealt = GuardDamage(q, p.X, p.Z, raw, true);
+                hits[p.Id, q.Id] += dealt;
+                p.LastContactHeavy = true;
+                if (p.SightPower >= 1 || p.UltUntil > State.Time)
+                    ApplyBurn(p, q, Math.Max(1, p.SightPower));
+                QueuePush(p, q, 8.0f, true);
+                TriggerHitstop(.042f);
+                AwardStyle(p, 210, Loc.T("질풍참 관통!", "GALE DASH SLASH!"), 0x7DF5E3);
+            }
+        }
+
+        // 스킬 5 (V): 잔향 충격파 — 전방 11.5m 가드 브레이크 + 슬로우 + 5초 잔향 표식(+35% 피해 · 투시)
+        void TriggerEchoPulse(Fighter p)
+        {
+            p.PulseReady = State.Time + PulseCooldown;
+            float dx = Room.Sin(p.Yaw) * Room.Cos(p.Pitch), dz = Room.Cos(p.Yaw) * Room.Cos(p.Pitch), dy = Room.Sin(p.Pitch);
+            float eye = p.Altitude + 1.32f;
+            float reach = Powers.Obstacle(p.X, eye, p.Z, dx, dy, dz, 11.5f, State.Site);
+            var cue = Emit(p, SoundKind.EchoPulse, p.X, p.Z, eye, p.Yaw);
+            cue.EndX = p.X + dx * reach;
+            cue.EndY = eye + dy * reach;
+            cue.EndZ = p.Z + dz * reach;
+            bool landed = false;
+            foreach (var q in State.Fighters)
+            {
+                if (q == null || q == p || !q.Alive) continue;
+                float rx = q.X - p.X, rz = q.Z - p.Z, rh = q.Altitude + 1.0f - eye;
+                float d = (float)Math.Sqrt(rx * rx + rz * rz + rh * rh);
+                if (d < .01f || d > 11.5f || (rx * dx + rz * dz + rh * dy) / d < .68f) continue;
+                if (Powers.Obstacle(p.X, eye, p.Z, rx / d, rh / d, rz / d, d, State.Site) < d - .12f) continue;
+                landed = true;
+                q.MarkedUntil = State.Time + 5.0f;
+                q.SlowUntil = State.Time + 2.6f;
+                // 방어(가드) 중인 적은 즉시 자세 붕괴!
+                if (q.Blocking)
+                {
+                    q.Blocking = false;
+                    q.Poise = 0;
+                    q.BrokenUntil = State.Time + 1.45f;
+                    Emit(q, SoundKind.Shatter, q.X, q.Z);
+                    AddDamageNote(q.X, q.Altitude + 2.05f, q.Z, 24, 0xFFE38A, Loc.T("가드 붕괴!", "GUARD BREAK!"));
+                }
+                hits[p.Id, q.Id] += 24;
+                QueuePush(p, q, 7.5f, true);
+                p.LastContactHeavy = true;
+            }
+            if (landed)
+            {
+                if (p.UltUntil <= State.Time) p.UltCharge = Math.Min(100f, p.UltCharge + 8f);
+                TriggerHitstop(.036f);
+                AwardStyle(p, 190, Loc.T("잔향 표식!", "ECHO MARKED!"), 0xFFE38A);
+            }
+        }
+
+        // 궁극기 (Z): 100% 도달 시 7.5초 '잔향 해방' 각성! 각성 중 재입력 시 '잔향의 일섬' 폭발!
+        void TriggerUltimate(Fighter p)
+        {
+            if (p.UltUntil > State.Time)
+            {
+                // 각성 중 Z 재입력 → 필살기 '잔향의 일섬' 즉시 방출!
+                p.UltUntil = State.Time;
+                float dx = Room.Sin(p.Yaw), dz = Room.Cos(p.Yaw);
+                Emit(p, SoundKind.Burst, p.X, p.Z, p.Altitude + 1.25f, p.Yaw);
+                Emit(p, SoundKind.BellToll, p.X, p.Z, p.Altitude + 1.8f, p.Yaw);
+                ReleaseFlameSlash(p, 3);
+                State.SlowmoUntil = State.Time + .30f;
+                TriggerHitstop(.095f);
+                bool hit = false;
+                foreach (var q in State.Fighters)
+                {
+                    if (q == null || q == p || !q.Alive) continue;
+                    float rx = q.X - p.X, rz = q.Z - p.Z, d = Room.Len(rx, rz);
+                    if (d > 6.8f) continue;
+                    float ang = Math.Abs(Room.Wrap(Room.Angle(rx, rz) - p.Yaw));
+                    if (d > 1.8f && ang > 1.15f) continue;
+                    hit = true;
+                    hits[p.Id, q.Id] += 135;
+                    ApplyBurn(p, q, 3);
+                    QueuePush(p, q, 15f, true);
+                }
+                p.LastContactHeavy = true;
+                AwardStyle(p, hit ? 650 : 220, Loc.T("잔향의 일섬!", "ABSOLUTE SILENCE!"), 0xFFE38A);
+                return;
+            }
+            if (p.UltCharge < 99.5f) return;
+            p.UltCharge = 0;
+            p.UltUntil = State.Time + UltDuration;
+            p.Hp = Math.Min(p.MaxHp, p.Hp + 35);
+            // 모든 주요 스킬 쿨타임 즉시 초기화!
+            p.DashReady = p.GuardReady = p.FlameReady = p.PulseReady = State.Time;
+            p.LastDashReset = State.Time;
+            Emit(p, SoundKind.UltActivate, p.X, p.Z, p.Altitude + 1.4f, p.Yaw);
+            Emit(p, SoundKind.BossPulse, p.X, p.Z, p.Altitude + 1.0f, p.Yaw);
+            TriggerHitstop(.070f);
+            foreach (var q in State.Fighters)
+            {
+                if (q == null || q == p || !q.Alive) continue;
+                if (Room.Len(q.X - p.X, q.Z - p.Z) < 5.8f)
+                {
+                    hits[p.Id, q.Id] += 28;
+                    ApplyBurn(p, q, 2);
+                    QueuePush(p, q, 14f, true);
+                }
+            }
+            AwardStyle(p, 350, Loc.T("천화난무 · 잔향 해방!", "OVERDRIVE AWAKENED!"), 0xFFE38A);
+        }
+
+        // 공중 강습 찍기(Meteor Slam) 광역 충격파 폭발
+        void ResolveMeteorSlam(Fighter p)
+        {
+            foreach (var q in State.Fighters)
+            {
+                if (q == null || q == p || !q.Alive) continue;
+                float d = Room.Len(q.X - p.X, q.Z - p.Z);
+                if (d > 4.2f) continue;
+                int splash = (int)Math.Ceiling((34 + p.EarPower * 8) * (q.MarkedUntil > State.Time ? 1.35f : 1f));
+                hits[p.Id, q.Id] += splash;
+                q.Vertical = Math.Max(q.Vertical, 5.4f); // 주변 적 에어본!
+                QueuePush(p, q, 11f, true);
+                p.LastContactHeavy = true;
+            }
         }
 
     }

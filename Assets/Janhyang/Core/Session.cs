@@ -63,7 +63,7 @@ namespace Janhyang
                 w.Write(c.RuleChoice);
                 w.Write(c.Stamp);
                 w.Write(c.Cast);w.Write(c.Wing);w.Write(c.Block);
-                w.Write(c.TargetChoice);w.Write(c.Jump);w.Write(c.Collect);w.Write(c.Tool);w.Write(c.Mend);
+                w.Write(c.TargetChoice);w.Write(c.Jump);w.Write(c.Collect);w.Write(c.Tool);w.Write(c.Mend);w.Write(c.Pulse);w.Write(c.Ultimate);
             });
         }
 
@@ -88,7 +88,7 @@ namespace Janhyang
                 LobbyAction = r.ReadByte(),
                 SiteChoice = r.ReadByte(),
                 RuleChoice = r.ReadByte(),
-                Stamp = r.ReadInt32(), Cast=r.ReadInt32(),Wing=r.ReadInt32(),Block=r.ReadBoolean(),TargetChoice=r.ReadByte(),Jump=r.ReadInt32(),Collect=r.ReadInt32(),Tool=r.ReadInt32(),Mend=r.ReadInt32()
+                Stamp = r.ReadInt32(), Cast=r.ReadInt32(),Wing=r.ReadInt32(),Block=r.ReadBoolean(),TargetChoice=r.ReadByte(),Jump=r.ReadInt32(),Collect=r.ReadInt32(),Tool=r.ReadInt32(),Mend=r.ReadInt32(),Pulse=r.ReadInt32(),Ultimate=r.ReadInt32()
             };
         }
 
@@ -177,6 +177,7 @@ namespace Janhyang
                     w.Write(p.AnchorUntil);w.Write(p.AnchorX);w.Write(p.AnchorY);w.Write(p.AnchorZ);
                     w.Write(p.Finds);w.Write(p.Healed);w.Write(p.ToolUses);w.Write((byte)p.Kits);w.Write(p.MendUntil);
                     w.Write(p.BurnUntil);w.Write((byte)p.AirCutsLeft);
+                    w.Write(p.ParryPerfectUntil);w.Write(p.StunUntil);w.Write(p.MarkedUntil);w.Write(p.SlowUntil);w.Write(p.PulseReady);w.Write(p.UltCharge);w.Write(p.UltUntil);
                     p.Stats.Write(w);
                 }
                 w.Write((byte)s.Flames.Count);
@@ -198,7 +199,7 @@ namespace Janhyang
                     w.Write(e.Yaw);
                     w.Write(e.Time);
                     w.Write((byte)e.Variant);
-                    if (e.Kind == SoundKind.Shot || e.Kind==SoundKind.FireCast || e.Kind==SoundKind.Recall || e.Kind==SoundKind.Scatter || e.Kind==SoundKind.FlameSlash)
+                    if (e.Kind == SoundKind.Shot || e.Kind==SoundKind.FireCast || e.Kind==SoundKind.Recall || e.Kind==SoundKind.Scatter || e.Kind==SoundKind.FlameSlash || e.Kind==SoundKind.EchoPulse)
                     {
                         w.Write(e.EndX);
                         w.Write(e.EndY);
@@ -296,7 +297,9 @@ namespace Janhyang
                         Weapons=r.ReadByte(),Tool=(Supply)r.ReadByte(),Charges=r.ReadByte(),LastFind=(Supply)r.ReadByte(),FoundAt=r.ReadSingle(),
                         AnchorUntil=r.ReadSingle(),AnchorX=r.ReadSingle(),AnchorY=r.ReadSingle(),AnchorZ=r.ReadSingle(),
                         Finds=r.ReadInt32(),Healed=r.ReadInt32(),ToolUses=r.ReadInt32(),Kits=r.ReadByte(),MendUntil=r.ReadSingle(),
-                        BurnUntil=r.ReadSingle(),AirCutsLeft=r.ReadByte(),Stats=SenseStats.Read(r)
+                        BurnUntil=r.ReadSingle(),AirCutsLeft=r.ReadByte(),
+                        ParryPerfectUntil=r.ReadSingle(),StunUntil=r.ReadSingle(),MarkedUntil=r.ReadSingle(),SlowUntil=r.ReadSingle(),PulseReady=r.ReadSingle(),UltCharge=r.ReadSingle(),UltUntil=r.ReadSingle(),
+                        Stats=SenseStats.Read(r)
                     };
                     if (p.Id != i || p.Sight > 3 || p.Ear > 3 || p.EarPower>3 || p.SightPower>3 || p.WingTier>3 || p.CastTier>3 || p.Combo>3 ||
                         p.Tool>Supply.Anchor || p.LastFind>Supply.Anchor || p.Kits>1 || !Room.Finite(p.MendUntil) || p.Weapons>7 || p.Weapon>2 || p.Charges>2 || p.Hp<0 || p.MaxHp<1 || p.Hp>p.MaxHp || !Room.Finite(p.AnchorUntil) || !Room.Finite(p.AnchorX) || !Room.Finite(p.AnchorY) || !Room.Finite(p.AnchorZ) ||
@@ -330,9 +333,9 @@ namespace Janhyang
                     Yaw = r.ReadSingle(),
                     Time = r.ReadSingle(), Variant=r.ReadByte()
                 };
-                if (e.Actor > 2 || e.Kind > SoundKind.PerfectDodge || e.Variant>(e.Kind==SoundKind.Pickup ? 5 : 3))
+                if (e.Actor > 2 || e.Kind > SoundKind.HitMarker || e.Variant>(e.Kind==SoundKind.Pickup ? 5 : 3))
                     throw new InvalidDataException();
-                if (e.Kind == SoundKind.Shot || e.Kind==SoundKind.FireCast || e.Kind==SoundKind.Recall || e.Kind==SoundKind.Scatter || e.Kind==SoundKind.FlameSlash)
+                if (e.Kind == SoundKind.Shot || e.Kind==SoundKind.FireCast || e.Kind==SoundKind.Recall || e.Kind==SoundKind.Scatter || e.Kind==SoundKind.FlameSlash || e.Kind==SoundKind.EchoPulse)
                 {
                     e.EndX = r.ReadSingle();
                     e.EndY = r.ReadSingle();

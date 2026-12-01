@@ -15,7 +15,7 @@ namespace Janhyang
             public float Filter;
         }
 
-        readonly float[][] bank = new float[(int)SoundKind.PerfectDodge + 1][];
+        readonly float[][] bank = new float[(int)SoundKind.HitMarker + 1][];
         readonly float[] delay = new float[8192];
         int writeAt;
         bool active, hasTail;
@@ -218,8 +218,10 @@ namespace Janhyang
                 if(k==SoundKind.FireImpact || k==SoundKind.FireCast || k==SoundKind.Kindle || k==SoundKind.Lift || k==SoundKind.FlameSlash) length=.54f;
                 if(k==SoundKind.WindReturn || k==SoundKind.BoltClash || k==SoundKind.Airburst || k==SoundKind.BossPulse || k==SoundKind.StageClear) length=.74f;
                 if(k==SoundKind.BellToll) length=1.45f;
-                if(k==SoundKind.RelicPick || k==SoundKind.StyleUp || k==SoundKind.PerfectDodge) length=.48f;
+                if(k==SoundKind.RelicPick || k==SoundKind.StyleUp || k==SoundKind.PerfectDodge || k==SoundKind.GaleSlash || k==SoundKind.EchoPulse || k==SoundKind.MeteorSlam) length=.48f;
+                if(k==SoundKind.UltActivate) length=1.15f;
                 if(k==SoundKind.BurnTick) length=.18f;
+                if(k==SoundKind.HitMarker) length=.09f;
                 var samples = new float[(int)(Rate * length)];
                 var rng = new Random(713 + 29 * i);
                 float smooth = 0;
@@ -380,6 +382,26 @@ namespace Janhyang
                         case SoundKind.PerfectDodge:
                             // 잔상 회피: 날카로운 시공 감속 스윕 + 수정처럼 맑은 반향
                             wave = (Math.Sin(tau * (980 * t - 1150 * t * t)) * .46 + Math.Sin(tau * 1318.5 * t) * .30 * Math.Exp(-9 * t) + smooth * 1.35 * Math.Exp(-14 * t)) * Math.Exp(-5.5 * t);
+                            break;
+                        case SoundKind.EchoPulse:
+                            // 잔향 충격파: 묵직한 저음 진동 + 맑은 공명 파동
+                            wave = (Math.Sin(tau * (160 * t - 80 * t * t)) * .75 + Math.Sin(tau * 660 * t) * .35 * Math.Exp(-8 * t) + smooth * 1.15) * Math.Exp(-5.8 * t);
+                            break;
+                        case SoundKind.GaleSlash:
+                            // 질풍참: 날카롭게 공기를 가르는 초고속 검풍 스윕
+                            wave = (smooth * 2.4 + Math.Sin(tau * (820 * t - 1400 * t * t)) * .52 + noise * .32 * Math.Exp(-24 * t)) * Math.Sin(Math.PI * Math.Min(1, t / .36)) * Math.Exp(-5.2 * t);
+                            break;
+                        case SoundKind.UltActivate:
+                            // 천화난무 궁극기 각성: 웅장한 범종 화음 + 화염 폭발 상승음
+                            wave = (Math.Sin(tau * 146.83 * t) * .55 + Math.Sin(tau * 293.66 * t) * .45 + Math.Sin(tau * 440 * t) * .35 * Math.Min(1, t * 8) + smooth * 1.45 * Math.Exp(-3.5 * t)) * Math.Exp(-2.2 * t);
+                            break;
+                        case SoundKind.MeteorSlam:
+                            // 공중 강습 찍기: 강렬한 지면 충격파 폭발
+                            wave = (Math.Sin(tau * (92 * t - 55 * t * t)) * 1.05 + smooth * 2.1 + noise * .45 * Math.Exp(-28 * t)) * Math.Exp(-5.8 * t);
+                            break;
+                        case SoundKind.HitMarker:
+                            // 오버워치 스타일 초경쾌 타격 확인 "틱!"
+                            wave = (Math.Sin(tau * 1480 * t) * .52 + Math.Sin(tau * 2240 * t) * .34 + noise * .22) * Math.Exp(-48 * t);
                             break;
                     }
 

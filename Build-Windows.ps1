@@ -95,8 +95,8 @@ function New-ReleaseArchive([string]$name, [System.Collections.IDictionary]$entr
 $player = [ordered]@{'잔향.exe'=$dest; '플레이 안내.txt'=(Join-Path $PSScriptRoot 'Release/플레이 안내.txt')}
 foreach ($file in @('dumbpipe.exe','LICENSE-APACHE','LICENSE-MIT')) { $player["JanhyangLink/$file"]=Join-Path $releaseDir "JanhyangLink/$file" }
 $server = [ordered]@{'잔향 서버.exe'=(Join-Path $releaseDir '잔향 서버.exe'); '서버 운영.txt'=(Join-Path $PSScriptRoot 'Release/서버 운영.txt')}
-New-ReleaseArchive '잔향 Windows 3.1.zip' $player
-New-ReleaseArchive '잔향 전용 서버 3.1.zip' $server
+New-ReleaseArchive '잔향 Windows 4.0.zip' $player
+New-ReleaseArchive '잔향 전용 서버 4.0.zip' $server
 $source = [ordered]@{'잔향.exe'=$dest; '잔향 서버.exe'=$server['잔향 서버.exe']}
 foreach ($file in @('dumbpipe.exe','LICENSE-APACHE','LICENSE-MIT')) { $source["JanhyangLink/$file"]=$player["JanhyangLink/$file"] }
 $sourceRoot = Split-Path -Parent $PSScriptRoot

@@ -471,6 +471,37 @@ namespace Janhyang
             for (int i = 0; i < Height; i++) ry[i] = (Height * .5f - i - .5f) / zoom;
         }
 
+        // GPU WebGL 렌더러 사용 시 CPU 픽셀 래스터라이징 없이 카메라 투영 행렬만 초고속 갱신
+        public void SyncCameraOnly(RoundState s, Fighter me, float yaw, float pitch, out float outX, out float outY, out float outZ, out float outYaw, out float outPitch, out float outFov)
+        {
+            float targetBoost = Steady ? 0 : (me.AirCutUntil > s.Time || me.DashUntil > s.Time ? 11f : me.UltUntil > s.Time ? 6f : me.WingTier == 3 ? 8f : me.WingTier == 2 ? 5f : me.WingTier == 1 ? 3f : 0f);
+            if (Math.Abs(targetBoost - dynamicFovBoost) > .15f)
+            {
+                dynamicFovBoost += (targetBoost - dynamicFovBoost) * .25f;
+                ApplyFov(baseFov + dynamicFovBoost);
+            }
+            float shake = 0;
+            if (!Steady && me.Alive)
+            {
+                shake += Room.Clamp(1 - (s.Time - me.LastHit) / .24f, 0, 1) * .028f;
+                shake += Room.Clamp(1 - (s.Time - me.LastContact) / .14f, 0, 1) * .014f;
+                shake += Room.Clamp(1 - (s.Time - me.LastParry) / .18f, 0, 1) * .022f;
+            }
+            float shakeYaw = shake * Room.Sin(s.Time * 67f);
+            float shakePitch = shake * Room.Cos(s.Time * 83f);
+            float dip = Steady ? 0 : Room.Clamp((me.DashUntil - s.Time) / Arena.DashWindow, 0, 1);
+            float feedback = Steady ? 0 : Room.Clamp(1 - (s.Time - me.LastContact) / .13f, 0, 1) * .016f;
+            float landing = Steady ? 0 : Room.Clamp(1 - (s.Time - me.LastLanding) / .20f, 0, 1);
+            outX = me.X;
+            outY = me.Alive ? me.Altitude + 1.55f - .075f * dip - .062f * Room.Sin(landing * 3.14159f) : 1.03f;
+            outZ = me.Z;
+            outYaw = yaw + shakeYaw;
+            outPitch = Room.Clamp(pitch + feedback + shakePitch, -1.10f, 1.10f);
+            outFov = baseFov + dynamicFovBoost;
+            Camera(outX, outY, outZ, outYaw, outPitch);
+            camX = x; camY = y; camZ = z; camSy = sy; camCy = cy; camSp = sp; camCp = cp; camZoom = zoom;
+        }
+
         // 월드 3D 좌표를 1200x720 가상 HUD 좌표로 투영 (적 체력바 및 플로팅 데미지용)
         public bool ProjectWorld(float wx, float wy, float wz, out float sx, out float syOut, out float dist)
         {
@@ -1367,7 +1398,7 @@ namespace Janhyang
 
         static float Wind(RoundState s, Fighter p)
         {
-            return p.Windup == Strike.None ? 0 : Room.Clamp(1 - (p.StrikeAt - s.Time) / (p.Windup==Strike.Flame ? Powers.Charge(p.CastTier) : Arena.WindupTime(p.Windup)), 0, 1);
+            return p.Windup == Strike.None ? 0 : Room.Clamp(1 - (p.StrikeAt - s.Time) / (p.Windup==Strike.Flame ? Powers.Charge(p.CastTier) : Arena.WindupTime(p.Windup, p.Bot)), 0, 1);
         }
 
         static float Swing(RoundState s, Fighter p)

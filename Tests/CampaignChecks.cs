@@ -220,7 +220,11 @@ namespace Janhyang.Tests
                 game.Update(1f / 60);
                 Paint(game, surface, capture, "v3-05-combat-telegraph-toast");
 
-                // 05b: 저체력(30%) + 지연 피격 잔상 + 심장박동 진홍 비네트 + 중앙 위기 미니 HP바 캡처
+                // 05b: 저체력(30%) + 지연 피격 잔상 + 심장박동 진홍 비네트 + 중앙 위기 미니 HP바 + 오버워치식 스킬바·궁극기·X자 히트마커 캡처
+                me.UltCharge = 100f;
+                me.LastContact = st.Time - .03f;
+                me.LastContactHeavy = true;
+                me.LastDashReset = st.Time - .2f;
                 me.Hp = 38;
                 game.Update(1f / 60);
                 Paint(game, surface, capture, "v3-05b-low-hp-combat");
@@ -287,7 +291,85 @@ namespace Janhyang.Tests
                 game.OptionsOpen = true;
                 Paint(game, surface, capture, "v3-10-settings");
                 Loc.English = false;
+
+                // 4.0 오버워치식 전투 풀 키트 검증 (즉시 캔슬 패링 · 쿨 초기화 · 질풍참 관통/처치초기화 · 0단 업화 · V 표식 · Z 궁극기 · 2단 점프)
+                OverwatchKitChecks();
             }
+        }
+
+        static void OverwatchKitChecks()
+        {
+            // 1) 공격 선딜 중 우클릭 정밀 패링 즉시 캔슬 + 적 스턴 + 패링 쿨 초기화
+            var a = new Arena();
+            a.StartGauntlet();
+            Step(a, 140);
+            var me = a.State.Fighters[0];
+            var foe = a.State.Fighters[1];
+            me.X = 0; me.Z = -1.7f; me.Yaw = 0;
+            foe.X = 0; foe.Z = 0; foe.Yaw = (float)Math.PI;
+            // 내가 평타 휘두르는 도중(선딜 중) 우클릭으로 즉시 캔슬 패링!
+            a.Set(0, new Command { Trigger = 1, Yaw = 0 });
+            Step(a, 2);
+            Check(me.Windup == Strike.Blade, "v4 player enters fast blade windup");
+            a.Set(0, new Command { Trigger = 1, Guard = 1, Yaw = 0 });
+            foe.Windup = Strike.Blade; foe.StrikeYaw = (float)Math.PI; foe.StrikeAt = a.State.Time + .05f;
+            Step(a, 5);
+            Check(me.Parries == 1 && foe.StunUntil > a.State.Time && me.GuardReady <= a.State.Time + .01f && me.UltCharge >= 15f, "v4 cancel-parry stuns attacker, resets parry cooldown, charges ult");
+
+            // 2) 기본 2단 점프 (청각 0단에서도 공중 2단 점프!)
+            var c = new Command { Jump = 1, Yaw = 0 };
+            a.Set(0, c);
+            Step(a, 12);
+            float alt1 = me.Altitude;
+            c.Jump++;
+            a.Set(0, c);
+            Step(a, 12);
+            Check(me.DoubleJumpUsed && me.Altitude > alt1 + .65f, "v4 baseline double jump works at ear tier 0");
+
+            // 3) V 잔향 충격파: 가드 붕괴 + 5초 잔향 표식
+            me.Altitude = 0; me.Vertical = 0;
+            me.X = 0; me.Z = -3.8f; foe.X = 0; foe.Z = 0; foe.Hp = 120;
+            foe.Bot = false;
+            a.Set(1, new Command { Block = true, Yaw = (float)Math.PI });
+            Step(a, 2);
+            Check(foe.Blocking, "foe is actively guarding before echo pulse");
+            c.Pulse++;
+            a.Set(0, c);
+            Step(a, 4);
+            Check(foe.MarkedUntil > a.State.Time && foe.BrokenUntil > a.State.Time && foe.Hp < 120, "v4 echo pulse breaks guard and applies mark");
+            foe.Bot = true;
+
+            // 4) C 시각 0단 즉발 업화 파동
+            int hpBeforeFlame = foe.Hp;
+            c.Cast++;
+            a.Set(0, c);
+            Step(a, 12);
+            Check(me.Sight == 0 && foe.Hp < hpBeforeFlame && foe.BurnUntil > a.State.Time, "v4 sight 0 casts instant ember wave");
+
+            // 5) Shift 질풍참 3D 관통 돌진 베기 + 처치 시 질풍참 쿨타임 즉시 초기화!
+            me.X = 0; me.Z = -3.2f; me.Yaw = 0; me.DashReady = a.State.Time;
+            foe.X = 0; foe.Z = 0; foe.Hp = 28;
+            c.Dash++;
+            a.Set(0, c);
+            Step(a, 14);
+            Check(!foe.Alive && me.DashReady <= a.State.Time + .01f, "v4 gale dash slashes through target and resets cooldown on kill");
+
+            // 6) Z 궁극기 100% 각성(잔향 해방) + 재입력 잔향의 일섬!
+            var u = new Arena();
+            u.StartGauntlet();
+            Step(u, 140);
+            var h = u.State.Fighters[0];
+            var e = u.State.Fighters[1];
+            h.X = 0; h.Z = -2.8f; e.X = 0; e.Z = 0; e.Hp = 200;
+            h.Hp = 80; h.UltCharge = 100f;
+            var uc = new Command { Ultimate = 1, Yaw = 0 };
+            u.Set(0, uc);
+            Step(u, 4);
+            Check(h.UltUntil > u.State.Time && h.Hp >= 115 && h.UltCharge < 1f, "v4 ultimate activates overdrive, heals and resets skills");
+            uc.Ultimate++;
+            u.Set(0, uc);
+            Step(u, 4);
+            Check(e.Hp <= 65 && h.UltUntil <= u.State.Time, "v4 second Z during overdrive unleashes Absolute Silence finisher");
         }
     }
 }

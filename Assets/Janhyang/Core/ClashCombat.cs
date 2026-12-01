@@ -29,7 +29,9 @@ namespace Janhyang
 
         static bool CanSustain(Fighter owner, Fireball bolt)
         {
-            return owner != null && (bolt.Returned ? owner.EarPower >= 2 : owner.SightPower >= bolt.Tier);
+            if (owner == null) return false;
+            if (bolt.Returned) return !bolt.WindPowered || owner.EarPower >= 2;
+            return owner.SightPower >= bolt.Tier;
         }
 
         BoltPath TraceBolt(Fireball bolt, float dt)
@@ -143,14 +145,19 @@ namespace Janhyang
 
         bool TryReturn(Fireball bolt, Fighter defender)
         {
-            if (defender == null || defender.Weapon != 0 || defender.GuardUntil <= State.Time || Math.Abs(Room.Wrap(Room.Angle(-bolt.VX, -bolt.VZ) - defender.Yaw)) > 1.05f)
+            if (defender == null || defender.Weapon != 0 || defender.GuardUntil <= State.Time || Math.Abs(Room.Wrap(Room.Angle(-bolt.VX, -bolt.VZ) - defender.Yaw)) > 1.15f)
                 return false;
             defender.Parries++;
             defender.LastParry = State.Time;
-            defender.CounterUntil = State.Time + 1.15f;
-            int pHeal = (defender.Bot ? 0 : Meta.ParryHeal) + (Relics.Has(defender, RelicId.GaleRiposte) ? 18 : 0);
+            defender.CounterUntil = State.Time + 1.45f;
+            defender.GuardUntil = State.Time;
+            defender.GuardReady = State.Time; // 투사체 패링 성공 시 패링 쿨타임 즉시 초기화!
+            if (!defender.Bot && defender.UltUntil <= State.Time)
+                defender.UltCharge = Math.Min(100f, defender.UltCharge + 14f);
+            int pHeal = (defender.Bot ? 0 : 8 + Meta.ParryHeal) + (Relics.Has(defender, RelicId.GaleRiposte) ? 18 : 0);
             if (pHeal > 0) defender.Hp = Math.Min(defender.MaxHp, defender.Hp + pHeal);
-            if (bolt.Returned || defender.EarPower < 2)
+            bool canDeflect = !bolt.Returned && (defender.EarPower >= 2 || (!defender.Bot && (State.Rule == Rule.Gauntlet || State.Rule == Rule.Endless || State.Rule == Rule.Duel)));
+            if (!canDeflect)
             {
                 Emit(defender, SoundKind.Parry, defender.X, defender.Z);
                 if (!defender.Bot) { TriggerHitstop(.060f); AwardStyle(defender, 200, Loc.T("화염 패리", "FLAME PARRY"), 0x9DEFE2); }
@@ -161,14 +168,15 @@ namespace Janhyang
             float dx = Room.Sin(defender.Yaw) * Room.Cos(defender.Pitch), dz = Room.Cos(defender.Yaw) * Room.Cos(defender.Pitch), dy = Room.Sin(defender.Pitch);
             bolt.Owner = defender.Id;
             bolt.Returned = true;
+            bolt.WindPowered = defender.EarPower >= 2;
             bolt.Left = Powers.Range[bolt.Tier];
             bolt.BurstRequested = false;
-            float speed = Powers.BoltSpeed(bolt.Tier, defender) * 1.12f;
+            float speed = Powers.BoltSpeed(bolt.Tier, defender) * (bolt.WindPowered ? 1.32f : 1.18f);
             bolt.VX = dx * speed;
             bolt.VY = dy * speed;
             bolt.VZ = dz * speed;
             defender.Stats.Returns++;
-            if (!defender.Bot) { TriggerHitstop(.075f); AwardStyle(defender, 350, Loc.T("역풍 반사!", "WIND RETURN!"), 0x7FF2E3); }
+            if (!defender.Bot) { TriggerHitstop(.075f); AwardStyle(defender, 350, Loc.T("튕겨내기 반사! · 쿨 초기화", "DEFLECT RETURN! · RESET"), 0x7FF2E3); }
             var cue = Emit(defender, SoundKind.WindReturn, bolt.X, bolt.Z, bolt.Y, defender.Yaw);
             cue.Variant = bolt.Tier;
             return true;

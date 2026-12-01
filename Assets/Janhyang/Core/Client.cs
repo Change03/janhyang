@@ -294,15 +294,27 @@ namespace Janhyang
         public void CastFlame()
         {
             if(!InGame || Net.State.Phase!=Phase.Playing) return;
-            if(Net.Local.Sight==0) Net.Local.Sight=1;
+            if(Net.Local.Sight==0 && Net.State.Rule==Rule.Survival) Net.Local.Sight=1;
             unchecked {Net.Local.Cast++;}
         }
 
         public void TakeFlight()
         {
             if(!InGame || Net.State.Phase!=Phase.Playing) return;
-            if(Net.Local.Ear==0) Net.Local.Ear=1;
+            if(Net.Local.Ear==0 && Net.State.Rule==Rule.Survival) Net.Local.Ear=1;
             unchecked {Net.Local.Wing++;}
+        }
+
+        public void EchoPulse()
+        {
+            if (InGame && Net.State.Phase == Phase.Playing)
+                unchecked { Net.Local.Pulse++; }
+        }
+
+        public void Ultimate()
+        {
+            if (InGame && Net.State.Phase == Phase.Playing)
+                unchecked { Net.Local.Ultimate++; }
         }
 
         public void Jump()
@@ -715,25 +727,23 @@ namespace Janhyang
                 DrawText(canvas, "조작법", 253, 80, 580, 58, 34, White, true);
                 string[] keys =
                 {
-                    "W A S D  /  마우스",
-                    "왼쪽 클릭  /  1 · 2 · 3",
-                    "우클릭  /  Space  /  F",
+                    "W A S D  /  Space (2회)",
+                    "좌클릭  /  우클릭",
+                    "Shift (또는 F)",
+                    "C  /  X  /  V",
+                    "Z (궁극기 100%)",
                     "Q  /  E",
-                    "Shift + Q  /  E",
-                    "R  /  Ctrl",
-                    "V  /  Esc",
-                    "C  /  X"
+                    "R  /  Esc"
                 };
                 string[] descriptions =
                 {
-                    "이동 / 시점 전환 (방향키로도 회전)",
-                    "검은 적중 후 다시 눌러 연계 / 무기 선택",
-                    "검 방어 · 받아치기 / 점프 · 벽차기 / 회피 (휠 클릭도 가능)",
-                    "시각 / 청각 차단을 한 단계 올림",
-                    "해당 감각을 한 단계 즉시 회복",
-                    "두 감각 모두 회복 / 조용히 걷기",
-                    "가짜 발소리 미끼 (라운드당 한 번) / 메뉴",
-                    "화염 / 비행. 정상 감각에서 누르면 해당 감각 1단으로 발동"
+                    "이동 · 시점 전환 / 점프 · 2단 점프 · 벽차기",
+                    "3연격 잔향검(3타 검기) / 정밀 패링·튕겨내기 (성공 시 쿨 초기화!)",
+                    "질풍참 — 바라보는 3D 방향 관통 돌진 베기 (처치 시 쿨 즉시 초기화!)",
+                    "업화 파동·화염탄 / 천공 도약·강습 찍기 / 잔향 충격파(가드붕괴+표식+35%)",
+                    "천화난무 · 잔향 해방 (7.5초 각성, 재입력 시 필살 잔향의 일섬!)",
+                    "시각 차단(화력·화염 진화) / 청각 차단(속도·비행·질풍참 강화)",
+                    "두 감각 즉시 회복 / 일시 정지 메뉴"
                 };
                 for (int i = 0; i < keys.Length; i++)
                 {
@@ -1068,13 +1078,8 @@ namespace Janhyang
                 }
             }
 
-            // 모든 전장에서 세련된 통합 2.0 감각 하단 HUD 사용
+            // 모든 전장에서 오버워치식 4.0 통합 하단 HUD 사용
             CourtLoadout(canvas, s, player);
-            if (s.Rule != Rule.Survival && s.Rule != Rule.Gauntlet && s.Rule != Rule.Endless && s.Lesson == Lesson.None && s.Site < Venue.BellCourt)
-            {
-                FillRect(canvas, 332, 654, 154, 42, 0x132026, 222);
-                DrawText(canvas, player.DecoySpent ? "미끼 소모" : "V  발소리 미끼", 340, 654, 140, 42, 14, player.DecoySpent ? Muted : White, true, 1);
-            }
             if (s.Rule == Rule.Survival && MapHeld && player.Alive && s.Phase == Phase.Playing && Net.Local.Sight == 0)
                 FieldMap(canvas, s, player);
         }
@@ -1178,11 +1183,40 @@ namespace Janhyang
             foreach (var f in s.Fighters)
             {
                 if (f == null || f.Id == me.Id || !f.Alive) continue;
-                if (!Field.Clear(me.X, me.Altitude + 1.55f, me.Z, f.X, f.Altitude + 1.4f, f.Z, s.Site)) continue;
+                bool marked = f.MarkedUntil > s.Time;
+                if (!marked && !Field.Clear(me.X, me.Altitude + 1.55f, me.Z, f.X, f.Altitude + 1.4f, f.Z, s.Site)) continue;
                 float sx, sy, dist;
                 if (!Scene.ProjectWorld(f.X, f.Altitude + (Campaign.IsBoss(f.Archetype) ? 2.55f : 2.22f), f.Z, out sx, out sy, out dist))
                     continue;
                 if (dist > 34f) continue;
+
+                // 적 공격 직전 세키로식 수축 패링 타이밍 링! (패링할 정확한 타이밍을 직관 시각화)
+                if (f.Windup != Strike.None && f.StrikeAt > s.Time && f.StrikeAt - s.Time <= .38f)
+                {
+                    float cx2, cy2, cd2;
+                    if (Scene.ProjectWorld(f.X, f.Altitude + 1.38f, f.Z, out cx2, out cy2, out cd2))
+                    {
+                        float frac = Room.Clamp((f.StrikeAt - s.Time) / .38f, 0, 1);
+                        float rr = 14f + 34f * frac;
+                        int pCol = frac < .42f ? 0xFF4F3B : 0xFFE38A;
+                        c.Line(cx2, cy2 - rr, cx2 + rr, cy2, pCol, 2.4f);
+                        c.Line(cx2 + rr, cy2, cx2, cy2 + rr, pCol, 2.4f);
+                        c.Line(cx2, cy2 + rr, cx2 - rr, cy2, pCol, 2.4f);
+                        c.Line(cx2 - rr, cy2, cx2, cy2 - rr, pCol, 2.4f);
+                        if (frac < .55f)
+                        {
+                            FillRect(c, cx2 - 46, cy2 - rr - 20, 92, 18, 0x0A1012, 205);
+                            DrawText(c, Loc.T("우클릭 패링!", "PARRY!"), cx2 - 46, cy2 - rr - 20, 92, 18, 12, pCol, true, 1);
+                        }
+                    }
+                }
+                // 패링 당해 경직(스턴) 상태 표시
+                if (f.StunUntil > s.Time)
+                    DrawText(c, Loc.T("★ 경직! 반격!", "★ STUNNED!"), sx - 58, sy - 42, 116, 18, 13, Gold, true, 1);
+                // 잔향 표식(+35% 피해) 표시
+                else if (marked)
+                    DrawText(c, Loc.T("◈ 표식 +35%", "◈ MARKED +35%"), sx - 58, sy - 40, 116, 18, 12, Gold, true, 1);
+
                 if (Campaign.IsBoss(f.Archetype)) continue; // 보스(염제/종지기)는 상단 대형 보스 바 사용
 
                 float barW = Room.Clamp(116f - dist * 2.2f, 54f, 108f);

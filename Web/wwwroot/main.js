@@ -1,17 +1,31 @@
 import { dotnet } from './_framework/dotnet.js';
+import { GpuRenderer3D } from './gpu3d.js';
 
 const WORLD_W = 640;
 const WORLD_H = 360;
 const UI_W = 1200;
 const UI_H = 720;
 
+const glCanvas = document.getElementById('gl3d');
 const canvas = document.getElementById('game');
-const ctx = canvas.getContext('2d', { alpha: false });
+const ctx = canvas.getContext('2d', { alpha: true });
 const stage = document.getElementById('stage');
 const loadingEl = document.getElementById('loading');
 const statusEl = document.getElementById('load-status');
 
-// 오프스크린 3D 월드 캔버스 (640x360 -> 1200x720 부드러운 업스케일)
+// WebGL 2.0 GPU 3D 렌더러 초기화 (PBR · 실시간 그림자 · HDR Bloom)
+let gpu3d = null;
+let gpuReady = false;
+let gpuActiveFrame = false;
+try {
+  gpu3d = new GpuRenderer3D(glCanvas);
+  gpuReady = gpu3d.ready;
+} catch (err) {
+  console.warn('WebGL 3D 초기화 실패, CPU 폴백 모드로 전환:', err);
+  gpuReady = false;
+}
+
+// CPU 폴백 & 솔로 전장 미리보기용 오프스크린 캔버스
 const worldCanvas = document.createElement('canvas');
 worldCanvas.width = WORLD_W;
 worldCanvas.height = WORLD_H;
@@ -140,6 +154,7 @@ function drawWrappedText(text, x, y, w, h, size, rgb, bold, align) {
 
 function flushUi(cmds) {
   if (!cmds) return;
+  ctx.clearRect(0, 0, UI_W, UI_H);
   const rows = cmds.split('\n');
   for (let i = 0; i < rows.length; i++) {
     const line = rows[i];
@@ -147,8 +162,13 @@ function flushUi(cmds) {
     const p = line.split('\t');
     const op = p[0];
     if (op === 'F') {
-      ctx.fillStyle = rgbCss(+p[5], +p[6]);
-      ctx.fillRect(+p[1], +p[2], +p[3], +p[4]);
+      const x = +p[1], y = +p[2], w = +p[3], h = +p[4], a = +p[6];
+      // GPU 3D 활성 전투 프레임에서는 PaintBody의 초기 불투명 전체 배경 클리어(0,0,1200,720,255)를 투명 유지!
+      if (gpuActiveFrame && i === 0 && x === 0 && y === 0 && w >= 1200 && h >= 720 && a >= 255) {
+        continue;
+      }
+      ctx.fillStyle = rgbCss(+p[5], a);
+      ctx.fillRect(x, y, w, h);
     } else if (op === 'L') {
       ctx.strokeStyle = rgbCss(+p[5], 255);
       ctx.lineWidth = +p[6];
@@ -161,8 +181,14 @@ function flushUi(cmds) {
       const raw = p[9].replace(/\\n/g, '\n').replace(/\\\\/g, '\\');
       drawWrappedText(raw, +p[1], +p[2], +p[3], +p[4], +p[5], +p[6], p[7] === '1', +p[8]);
     } else if (op === 'I') {
-      ctx.imageSmoothingEnabled = true;
-      drawFitted(worldCanvas, +p[1], +p[2], +p[3], +p[4]);
+      const x = +p[1], y = +p[2], w = +p[3], h = +p[4];
+      if (gpuActiveFrame && x === 0 && y === 0 && w >= 1200 && h >= 720) {
+        // 아래층 WebGL GPU 3D 캔버스가 풀해상도로 렌더링되므로 2D 캔버스를 투명하게 유지
+        ctx.clearRect(0, 0, UI_W, UI_H);
+      } else {
+        ctx.imageSmoothingEnabled = true;
+        drawFitted(worldCanvas, x, y, w, h);
+      }
     } else if (op === 'A') {
       ctx.imageSmoothingEnabled = true;
       drawFitted(artReady ? artImg : worldCanvas, +p[1], +p[2], +p[3], +p[4]);
@@ -172,7 +198,6 @@ function flushUi(cmds) {
 
 // 키보드/마우스 상태 및 가상 좌표 변환
 const held = new Set();
-let mouseRightDown = false;
 let pointerLocked = false;
 let inGameNow = false;
 
@@ -209,7 +234,7 @@ canvas.addEventListener('mousedown', (e) => {
   ensureAudio();
   if (!exportsRef) return;
   if (e.button === 2) {
-    mouseRightDown = true;
+    // 우클릭: 꾹 누르기 무한 방어 없음 → 정밀 패링/튕겨내기 즉발!
     if (inGameNow && pointerLocked) exportsRef.OnGuard();
     return;
   }
@@ -237,7 +262,6 @@ canvas.addEventListener('mousedown', (e) => {
 
 window.addEventListener('mouseup', (e) => {
   if (e.button === 0 && exportsRef) exportsRef.OnAttack(false);
-  if (e.button === 2) mouseRightDown = false;
 });
 
 canvas.addEventListener('wheel', (e) => {
@@ -280,16 +304,16 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   if (code === 'Enter') exportsRef.OnEnter();
-  else if (code === 'KeyQ') exportsRef.OnAbility(0, e.shiftKey);
-  else if (code === 'KeyE') exportsRef.OnAbility(1, e.shiftKey);
+  else if (code === 'KeyQ') exportsRef.OnAbility(0, e.shiftKey || e.ctrlKey);
+  else if (code === 'KeyE') exportsRef.OnAbility(1, e.shiftKey || e.ctrlKey);
   else if (code === 'KeyR') exportsRef.OnRestore();
   else if (code === 'Digit1' || code === 'Numpad1') exportsRef.OnWeapon(0);
   else if (code === 'Digit2' || code === 'Numpad2') exportsRef.OnWeapon(1);
   else if (code === 'Digit3' || code === 'Numpad3') exportsRef.OnWeapon(2);
-  else if (code === 'KeyF') exportsRef.OnDash();
-  else if (code === 'KeyG') exportsRef.OnGuard();
+  else if (code === 'ShiftLeft' || code === 'ShiftRight' || code === 'KeyF') exportsRef.OnDash();
+  else if (code === 'KeyZ' || code === 'KeyG') exportsRef.OnUltimate();
   else if (code === 'Space') exportsRef.OnJump();
-  else if (code === 'KeyV') exportsRef.OnDecoy();
+  else if (code === 'KeyV') exportsRef.OnEchoPulse();
   else if (code === 'KeyT') exportsRef.OnCollect();
   else if (code === 'KeyH') exportsRef.OnMend();
   else if (code === 'KeyB') exportsRef.OnUseSupply();
@@ -300,7 +324,6 @@ window.addEventListener('keydown', (e) => {
 window.addEventListener('keyup', (e) => { held.delete(e.code); });
 window.addEventListener('blur', () => {
   held.clear();
-  mouseRightDown = false;
   if (exportsRef) exportsRef.OnPauseIfPlaying();
 });
 
@@ -312,7 +335,7 @@ document.getElementById('btn-fullscreen').addEventListener('click', toggleFullsc
 
 async function boot() {
   try {
-    statusEl.textContent = 'WebAssembly 런타임 초기화 중…';
+    statusEl.textContent = 'WebAssembly 엔진 & GPU PBR 셰이더 초기화 중…';
     const { setModuleImports, getAssemblyExports, getConfig } = await dotnet
       .withDiagnosticTracing(false)
       .create();
@@ -323,6 +346,25 @@ async function boot() {
         worldCtx.putImageData(worldImg, 0, 0);
       },
       flushUi,
+      initVenues: (venuesJson) => {
+        if (gpuReady && gpu3d) {
+          try { gpu3d.setVenues(JSON.parse(venuesJson)); } catch (e) { console.error(e); }
+        }
+      },
+      renderGpu3D: (frameJson) => {
+        if (!gpuReady || !gpu3d) { gpuActiveFrame = false; return; }
+        try {
+          const snap = JSON.parse(frameJson);
+          if (snap.m === 1) {
+            gpuActiveFrame = true;
+            gpu3d.render(snap);
+          } else {
+            gpuActiveFrame = false;
+          }
+        } catch (e) {
+          console.error('GPU 렌더 오류:', e);
+        }
+      },
       pushAudio: (view) => {
         view.copyTo(audioBytes);
       },
@@ -340,6 +382,7 @@ async function boot() {
     const config = getConfig();
     const asmExports = await getAssemblyExports(config.mainAssemblyName);
     exportsRef = asmExports.Janhyang.Web.WebBridge;
+    exportsRef.SetGpuMode(gpuReady);
     exportsRef.Init();
 
     loadingEl.style.display = 'none';
@@ -352,13 +395,12 @@ async function boot() {
       const fwd = (held.has('KeyW') ? 1 : 0) - (held.has('KeyS') ? 1 : 0);
       const side = (held.has('KeyD') ? 1 : 0) - (held.has('KeyA') ? 1 : 0);
       const quiet = held.has('ControlLeft') || held.has('ControlRight');
-      const block = mouseRightDown || held.has('KeyG');
       const mapHeld = held.has('KeyM');
       const arrowYaw = (held.has('ArrowRight') ? 1 : 0) - (held.has('ArrowLeft') ? 1 : 0);
       const arrowPitch = (held.has('ArrowUp') ? 1 : 0) - (held.has('ArrowDown') ? 1 : 0);
 
       const wasInGame = inGameNow;
-      inGameNow = exportsRef.StepFrame(dt, fwd, side, quiet, block, mapHeld, arrowYaw, arrowPitch);
+      inGameNow = exportsRef.StepFrame(dt, fwd, side, quiet, false, mapHeld, arrowYaw, arrowPitch);
       if (wasInGame && !inGameNow && pointerLocked) {
         try { document.exitPointerLock(); } catch (_) {}
       }

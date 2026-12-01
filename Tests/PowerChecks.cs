@@ -177,9 +177,9 @@ namespace Janhyang.Tests
             Check(defender.Stats.Breaks == 1 && defender.BrokenUntil > block.State.Time && block.State.Events.Any(c => c.Kind == SoundKind.Shatter), "heavy pressure breaks guard");
             var counter = Duel();
             counter.Set(0, new Command { Trigger = 1 });
-            Step(counter, 10);
+            Step(counter, 5);
             counter.Set(1, new Command { Guard = 1, Yaw = (float)Math.PI });
-            Step(counter, 15);
+            Step(counter, 10);
             counter.Set(1, new Command { Guard = 1, Trigger = 1, Yaw = (float)Math.PI });
             Step(counter, 15);
             Check(counter.State.Fighters[0].Hp == 38 && counter.State.Fighters[1].Stats.Counters == 1, "perfect parry riposte");

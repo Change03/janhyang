@@ -58,6 +58,7 @@ namespace Janhyang
             {
                 p.LastGround = now;
                 p.WallSpent = false;
+                p.DoubleJumpUsed = false;
             }
 
             if (c.Jump != p.SeenJump)
@@ -65,13 +66,21 @@ namespace Janhyang
             p.SeenJump = c.Jump;
             bool wingPressed = c.Wing != p.SeenWing;
             p.SeenWing = c.Wing;
-            if (wingPressed && p.Ear > 0 && (p.WingTier > 0 || now + .16f >= p.WingReady))
+            if (wingPressed && (p.WingTier > 0 || now + .16f >= p.WingReady))
             {
-                p.QueuedWing = p.Ear;
-                p.WingBuffer = Math.Max(now + .16f, p.EarAt + .16f);
+                if (p.Ear > 0)
+                {
+                    p.QueuedWing = p.Ear;
+                    p.WingBuffer = Math.Max(now + .16f, p.EarAt + .16f);
+                }
+                else if (!p.Bot)
+                {
+                    p.QueuedWing = -1; // 청각 0단 즉발 천공 도약!
+                    p.WingBuffer = now + .16f;
+                }
             }
 
-            if (p.Ear != p.QueuedWing || now > p.WingBuffer)
+            if ((p.QueuedWing > 0 && p.Ear != p.QueuedWing) || (p.QueuedWing == -1 && p.Ear > 0) || now > p.WingBuffer)
                 p.QueuedWing = 0;
             int oldWing = p.WingTier;
             p.WingTier = Math.Min(p.WingTier, p.EarPower);
@@ -88,7 +97,20 @@ namespace Janhyang
             if (oldWing > 0 && p.WingTier == 0)
                 p.Vertical = Math.Min(p.Vertical, -3.2f);
             bool free = now >= p.BrokenUntil && now >= p.WhiffUntil && p.Windup != Strike.Dive;
-            if (free && p.QueuedWing > 0 && p.EarPower == p.QueuedWing)
+            if (free && p.QueuedWing == -1 && now >= p.WingReady)
+            {
+                // 청각 0단 즉발 천공 도약: 공중으로 높게 도약하며 착지/공중 강습 연계!
+                p.WingBase = ground;
+                p.WingAt = now;
+                p.WingReady = now + Powers.WingCooldown(0, p, airCdMult);
+                p.QueuedWing = 0;
+                p.Vertical = 9.4f;
+                p.LastGround = -10;
+                p.DoubleJumpUsed = false;
+                launched = true;
+                action = SoundKind.Lift;
+            }
+            else if (free && p.QueuedWing > 0 && p.EarPower == p.QueuedWing)
             {
                 if (p.WingTier >= 2 && p.AirCutsLeft > 0 && now - p.WingAt >= .12f)
                 {
@@ -139,16 +161,38 @@ namespace Janhyang
                         p.PushX = normal.X * 13.8f;
                         p.PushZ = normal.Z * 13.8f;
                         p.WallSpent = true;
+                        p.DoubleJumpUsed = false;
                         p.JumpBuffer = 0;
                         action = SoundKind.WallKick;
                     }
+                    else if (!p.Bot && !p.DoubleJumpUsed)
+                    {
+                        // 오버워치 겐지식 기본 2단 점프!
+                        p.Vertical = 7.75f + p.EarPower * .30f;
+                        p.DoubleJumpUsed = true;
+                        p.JumpBuffer = 0;
+                        action = SoundKind.Jump;
+                    }
+                }
+                else if (!p.Bot && !p.DoubleJumpUsed && p.Altitude > ground + .12f)
+                {
+                    p.Vertical = 7.75f + p.EarPower * .30f;
+                    p.DoubleJumpUsed = true;
+                    p.JumpBuffer = 0;
+                    action = SoundKind.Jump;
                 }
             }
 
             float previous = p.Altitude;
-            if (p.Windup == Strike.Dive && p.EarPower > 0)
+            if (now < p.DashUntil && Math.Abs(p.DashY) > .01f)
             {
-                p.Vertical = -11.2f * (Relics.Has(p, RelicId.SkyFeather) ? 1.2f : 1f);
+                // 3D 에임 방향 질풍참 수직 상승/하강!
+                p.Vertical = p.DashY * Motion.DashSpeed * .58f;
+                p.Altitude += p.Vertical * dt;
+            }
+            else if (p.Windup == Strike.Dive)
+            {
+                p.Vertical = -13.2f * (Relics.Has(p, RelicId.SkyFeather) ? 1.2f : 1f);
                 p.Altitude += p.Vertical * dt;
             }
             else if (p.WingTier <= 1)

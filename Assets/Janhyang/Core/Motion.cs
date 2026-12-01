@@ -21,10 +21,10 @@ namespace Janhyang
 
         public static float Speed(bool quiet, int earPower, bool slowed)
         {
-            return (quiet ? 1.85f : 5.85f) * (1 + .13f * earPower) * (slowed ? .70f : 1);
+            return (quiet ? 2.15f : 6.25f) * (1 + .13f * earPower) * (slowed ? .88f : 1);
         }
 
-        public const float DashSpeed = 14.1f;
+        public const float DashSpeed = 27.5f;
         public static Point2 Slide(Point2 at, float dx, float dz, int site,float altitude=0)
         {
             if (Room.CanStand(at.X + dx, at.Z, .31f, site,altitude))

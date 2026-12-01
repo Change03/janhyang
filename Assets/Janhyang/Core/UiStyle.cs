@@ -252,14 +252,17 @@ namespace Janhyang
             }
         }
 
-        // 중앙 동적 액션 크로스헤어 (감각 상태 · 연계 · 반격 · 저체력 즉시 시각화)
+        // 중앙 동적 액션 크로스헤어 (X자 히트마커 · 정밀 패링 타이밍 바 · 감각/궁극기/질풍참 초기화 · 저체력)
         void DrawDynamicReticle(ISurface c, RoundState s, Fighter p)
         {
             const float cx = 600, cy = 360;
             bool linked = p.LinkUntil > s.Time;
             bool riposte = p.CounterUntil > s.Time;
-            float spread = (s.Time - p.LastAttack < .18f ? 4f : 0f) + (p.Moving ? 2f : 0f);
-            int col = riposte ? 0x9AF7E8 : linked ? 0xFFE38A : p.SightPower >= 1 ? 0xFFAE70 : White;
+            bool ultOn = p.UltUntil > s.Time;
+            bool parrying = p.GuardUntil > s.Time;
+            bool perfectParry = p.ParryPerfectUntil >= s.Time;
+            float spread = (s.Time - p.LastAttack < .16f ? 5f : 0f) + (p.Moving ? 2f : 0f);
+            int col = ultOn ? 0xFFE38A : riposte ? 0x9AF7E8 : linked ? 0xFFE38A : p.SightPower >= 1 ? 0xFFAE70 : White;
 
             // 중앙 정밀 도트 + 십자
             FillRect(c, cx - 1.5f, cy - 1.5f, 3, 3, col, 240);
@@ -268,6 +271,37 @@ namespace Janhyang
             c.Line(cx + g, cy, cx + g + len, cy, col, 2f);
             c.Line(cx, cy - g - len, cx, cy - g, col, 2f);
             c.Line(cx, cy + g, cx, cy + g + len, col, 2f);
+
+            // 오버워치식 즉각 X자 히트마커 (일반 흰색 / 3타·스킬·표식 강타 주홍·황금)
+            float hitAge = s.Time - p.LastContact;
+            if (hitAge >= 0 && hitAge < .18f)
+            {
+                float t = 1f - hitAge / .18f;
+                bool heavy = p.LastContactHeavy;
+                int hCol = heavy ? 0xFF8447 : White;
+                float hIn = (heavy ? 7f : 6f) + (1f - t) * 3f;
+                float hOut = hIn + (heavy ? 11f : 7.5f);
+                float hw = heavy ? 2.6f : 2.0f;
+                c.Line(cx - hOut, cy - hOut, cx - hIn, cy - hIn, hCol, hw);
+                c.Line(cx + hIn, cy - hIn, cx + hOut, cy - hOut, hCol, hw);
+                c.Line(cx - hOut, cy + hOut, cx - hIn, cy + hIn, hCol, hw);
+                c.Line(cx + hIn, cy + hIn, cx + hOut, cy + hOut, hCol, hw);
+            }
+
+            // 정밀 패링 / 튕겨내기 활성 방어 아크 & 잔여 타이밍 바
+            if (parrying)
+            {
+                int pCol = perfectParry ? 0xFFE38A : 0x7CF5E3;
+                float pr = 26f;
+                c.Line(cx - pr, cy - 15, cx - pr - 6, cy, pCol, 2.8f);
+                c.Line(cx - pr - 6, cy, cx - pr, cy + 15, pCol, 2.8f);
+                c.Line(cx + pr, cy - 15, cx + pr + 6, cy, pCol, 2.8f);
+                c.Line(cx + pr + 6, cy, cx + pr, cy + 15, pCol, 2.8f);
+                float pRemain = Room.Clamp((p.GuardUntil - s.Time) / Arena.GuardWindow, 0, 1);
+                FillRect(c, cx - 38, cy - 42, 76, 5, 0x0D171A, 220);
+                FillRect(c, cx - 38, cy - 42, 76 * pRemain, 5, pCol, 245);
+                DrawText(c, perfectParry ? Loc.T("정밀 패링!", "JUST PARRY!") : Loc.T("튕겨내기", "DEFLECT"), cx - 54, cy - 60, 108, 16, 12, pCol, true, 1);
+            }
 
             // 시각 차단 시 주홍 열기 괄호
             if (p.SightPower >= 1)
@@ -278,25 +312,31 @@ namespace Janhyang
                 c.Line(cx + r, cy - 7, cx + r + 4, cy, Orange, 1.8f);
                 c.Line(cx + r + 4, cy, cx + r, cy + 7, Orange, 1.8f);
             }
-            // 청각 비행 중 비취 에어로 윙 괄호
-            if (p.WingTier > 0 || p.EarPower >= 2)
+            // 청각 비행 / 질풍참 중 비취 에어로 윙 괄호
+            if (p.WingTier > 0 || p.EarPower >= 2 || p.DashUntil > s.Time)
             {
-                float r = 29 + (p.WingTier > 0 ? 4 : 0);
-                int wCol = p.WingTier > 0 ? 0x86F5E3 : 0x5FB8AB;
+                float r = 29 + (p.WingTier > 0 || p.DashUntil > s.Time ? 4 : 0);
+                int wCol = p.WingTier > 0 || p.DashUntil > s.Time ? 0x86F5E3 : 0x5FB8AB;
                 c.Line(cx - r, cy - 10, cx - r - 5, cy, wCol, 1.6f);
                 c.Line(cx - r - 5, cy, cx - r, cy + 10, wCol, 1.6f);
                 c.Line(cx + r, cy - 10, cx + r + 5, cy, wCol, 1.6f);
                 c.Line(cx + r + 5, cy, cx + r, cy + 10, wCol, 1.6f);
             }
-            // 연계 / 반격 찬스 황금 다이아몬드 펄스
-            if (linked || riposte)
+            // 연계 / 반격 / 궁극기 황금 다이아몬드 펄스
+            if (linked || riposte || ultOn)
             {
-                float d = 14f;
+                float d = ultOn ? 18f : 14f;
                 int dCol = riposte ? 0x86F5E3 : 0xFFE38A;
-                c.Line(cx, cy - d, cx + d, cy, dCol, 1.6f);
-                c.Line(cx + d, cy, cx, cy + d, dCol, 1.6f);
-                c.Line(cx, cy + d, cx - d, cy, dCol, 1.6f);
-                c.Line(cx - d, cy, cx, cy - d, dCol, 1.6f);
+                c.Line(cx, cy - d, cx + d, cy, dCol, ultOn ? 2.0f : 1.6f);
+                c.Line(cx + d, cy, cx, cy + d, dCol, ultOn ? 2.0f : 1.6f);
+                c.Line(cx, cy + d, cx - d, cy, dCol, ultOn ? 2.0f : 1.6f);
+                c.Line(cx - d, cy, cx, cy - d, dCol, ultOn ? 2.0f : 1.6f);
+            }
+            // 질풍참 쿨타임 초기화 즉시 피드백
+            if (s.Time - p.LastDashReset < .95f && p.Alive)
+            {
+                FillRect(c, cx - 64, cy + 58, 128, 22, 0x0E2428, 220);
+                DrawText(c, Loc.T("⚡ 질풍참 초기화!", "⚡ DASH RESET!"), cx - 64, cy + 58, 128, 22, 12, 0x7DF5E3, true, 1);
             }
             // 저체력(35%↓) 시 시선 중심 바로 아래에 미니 경고 HP 바! (구석 안 봐도 위기 즉시 인지)
             float hpRatio = p.Hp / (float)Math.Max(1, p.MaxHp);
@@ -307,6 +347,52 @@ namespace Janhyang
                 DrawVitalBar(c, cx - 34, cy + 30, 68, 5, hpRatio, hpTrail, 0xFF4545, 0xFF948A, 0xFFF2C8, 0);
                 DrawText(c, "HP " + p.Hp, cx - 40, cy + 37, 80, 16, 11, 0xFF8C84, true, 1);
             }
+        }
+
+        // 오버워치 스타일 하단 원형 궁극기 게이지 (0~100% / 각성 중 카운트다운)
+        void DrawUltimateDial(ISurface c, float x, float y, float w, float h, RoundState s, Fighter p)
+        {
+            bool active = p.UltUntil > s.Time;
+            bool ready = p.UltCharge >= 99.5f;
+            float ratio = active ? Room.Clamp((p.UltUntil - s.Time) / Arena.UltDuration, 0, 1) : Room.Clamp(p.UltCharge / 100f, 0, 1);
+            int accent = active ? 0xFF7B42 : ready ? Gold : 0x5CC8BC;
+            DrawFrame(c, x, y, w, h, active ? 0x221512 : 0x0E181C, 238, accent, ready || active, ready || active ? accent : 0x2D4543);
+            float cx = x + w * .5f, cy = y + 40f, rad = 25f;
+            int segs = 24;
+            int litSegs = (int)Math.Round(ratio * segs);
+            for (int k = 0; k < segs; k++)
+            {
+                float a0 = -1.5708f + Room.Tau * k / segs;
+                float a1 = -1.5708f + Room.Tau * (k + .82f) / segs;
+                int segCol = k < litSegs ? accent : 0x223335;
+                c.Line(cx + Room.Cos(a0) * rad, cy + Room.Sin(a0) * rad, cx + Room.Cos(a1) * rad, cy + Room.Sin(a1) * rad, segCol, k < litSegs ? 4.2f : 2.6f);
+            }
+            string centerTxt = active ? (p.UltUntil - s.Time).ToString("0.0") : ready ? "100%" : ((int)p.UltCharge) + "%";
+            DrawText(c, centerTxt, cx - 32, cy - 11, 64, 22, ready || active ? 15 : 14, active ? 0xFFE38A : ready ? Gold : White, true, 1);
+            DrawKeycap(c, "Z", x + 12, y + h - 25, 22, 19, accent, ready || active);
+            string foot = active ? Loc.T("일섬!", "SLASH!") : ready ? Loc.T("해방!", "READY!") : Loc.T("천화난무", "ULT");
+            DrawText(c, foot, x + 36, y + h - 25, w - 42, 19, 12, ready || active ? Gold : Muted, true, 1);
+        }
+
+        // 오버워치 스타일 액티브 스킬 쿨타임 슬롯 (아이콘 · 남은 초 · 입체 키캡)
+        void DrawSkillSlot(ISurface c, float x, float y, float w, float h, string keyLabel, string name, string glyph, float cdLeft, float cdMax, int accent, bool highlight = false)
+        {
+            bool ready = cdLeft <= .02f;
+            int borderCol = highlight ? 0xFFE38A : ready ? accent : 0x2A3B3B;
+            DrawFrame(c, x, y, w, h, highlight ? 0x1E2E30 : 0x0E181C, 236, borderCol, highlight || ready, borderCol);
+            FillRect(c, x + 1, y + 1, w - 2, 3, ready || highlight ? accent : 0x2A3B3B, ready || highlight ? 245 : 180);
+            if (!ready && cdMax > .05f)
+            {
+                float rem = Room.Clamp(cdLeft / cdMax, 0, 1);
+                FillRect(c, x + 2, y + 4 + (h - 28) * (1f - rem), w - 4, (h - 28) * rem, 0x060B0D, 178);
+                DrawText(c, cdLeft.ToString("0.0"), x + 2, y + 14, w - 4, 26, 17, 0xDCE6E0, true, 1);
+            }
+            else
+            {
+                DrawText(c, glyph, x + 2, y + 11, w - 4, 28, 20, highlight ? 0xFFE38A : accent, true, 1);
+            }
+            DrawText(c, name, x + 2, y + 42, w - 4, 18, 11, ready || highlight ? White : Muted, true, 1);
+            DrawKeycap(c, keyLabel, x + 6, y + h - 23, w - 12, 18, accent, ready || highlight);
         }
     }
 }

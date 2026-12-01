@@ -3,53 +3,71 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>잔향 3.1 (JANHYANG) — 감각을 바치는 1인칭 액션</title>
+  <title>잔향 4.0 (JANHYANG) — 감각을 바치는 1인칭 액션 GPU 3D</title>
   <link rel="icon" href="TitleArt.png" />
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "./vendor/three/three.module.min.js"
+    }
+  }
+  </script>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
     html, body {
       width: 100%; height: 100%; overflow: hidden;
-      background: #0a1113; color: #f2f2e9;
+      background: #080e10; color: #f2f2e9;
       font-family: "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif;
       display: flex; flex-direction: column;
     }
     #topbar {
       height: 38px; min-height: 38px; padding: 0 16px;
-      background: #10191b; border-bottom: 1px solid #283a39;
+      background: #0d1619; border-bottom: 1px solid #283d3b;
       display: flex; align-items: center; justify-content: space-between; gap: 12px;
-      font-size: 13px; color: #b0bcb4;
+      font-size: 13px; color: #b0bcb4; z-index: 20;
     }
     #topbar .brand { color: #f2f2e9; font-weight: 700; letter-spacing: 0.4px; }
     #topbar .brand span { color: #ee7956; margin-left: 6px; font-size: 12px; }
-    #topbar .hint { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    #topbar .brand em { color: #79e8d6; font-style: normal; margin-left: 6px; font-size: 11px; padding: 1px 6px; background: rgba(121,232,214,0.12); border: 1px solid rgba(121,232,214,0.35); border-radius: 3px; }
+    #topbar .hint { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
     #topbar .actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
     #topbar button, #topbar a {
-      background: #233330; color: #f2f2e9; border: 1px solid #3c5350;
+      background: #1f2f2e; color: #f2f2e9; border: 1px solid #3c5652;
       padding: 4px 10px; border-radius: 3px; font-size: 12px; font-weight: 600;
       text-decoration: none; cursor: pointer; transition: background .15s;
     }
-    #topbar button:hover, #topbar a:hover { background: #334a46; }
-    #topbar a.primary { background: #ee7956; color: #151c1b; border-color: #ee7956; }
+    #topbar button:hover, #topbar a:hover { background: #314946; }
+    #topbar a.primary { background: #ee7956; color: #121818; border-color: #ee7956; }
     #topbar a.primary:hover { background: #ff9472; }
     #stage {
       flex: 1; position: relative; display: flex; align-items: center; justify-content: center;
-      background: radial-gradient(circle at center, #142022 0%, #090f11 100%);
+      background: radial-gradient(circle at center, #121e21 0%, #070c0e 100%);
       overflow: hidden;
     }
-    #game {
-      width: 100%; height: 100%; max-width: calc((100vh - 38px) * 1200 / 720);
+    #viewport {
+      position: relative;
+      width: 100%; height: 100%;
+      max-width: calc((100vh - 38px) * 1200 / 720);
       max-height: calc(100vw * 720 / 1200);
       aspect-ratio: 1200 / 720;
-      display: block; background: #101614;
-      box-shadow: 0 16px 48px rgba(0, 0, 0, 0.72);
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.78);
+      background: #0a1012;
+      overflow: hidden;
     }
-    #stage:fullscreen #game {
+    #stage:fullscreen #viewport {
       max-width: calc(100vh * 1200 / 720);
       max-height: calc(100vw * 720 / 1200);
     }
+    #gl3d, #game {
+      position: absolute; inset: 0;
+      width: 100%; height: 100%;
+      display: block;
+    }
+    #gl3d { z-index: 1; background: #090f11; }
+    #game { z-index: 2; background: transparent; }
     #loading {
-      position: absolute; inset: 0; z-index: 10;
-      background: rgba(10, 17, 19, 0.94);
+      position: absolute; inset: 0; z-index: 15;
+      background: rgba(9, 15, 17, 0.95);
       display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
       text-align: center; padding: 24px;
     }
@@ -60,27 +78,30 @@
       width: 45%; height: 100%; background: #ee7956;
       animation: slide 1.1s infinite ease-in-out;
     }
-    #loading .status { font-size: 13px; color: #8c9b94; max-width: 460px; }
+    #loading .status { font-size: 13px; color: #8c9b94; max-width: 480px; }
     @keyframes slide { 0% { transform: translateX(-110%); } 100% { transform: translateX(260%); } }
-    @media (max-width: 900px) { #topbar .hint { display: none; } }
+    @media (max-width: 960px) { #topbar .hint { display: none; } }
   </style>
 </head>
 <body>
   <div id="topbar">
-    <div class="brand">잔향 <span>JANHYANG 3.1 WEB</span></div>
-    <div class="hint">Q 시각→화염 · E 청각→비행 · C 화염 · X 비행 · 우클릭 패리 · F 잔상회피 · R 회복 (이어폰 권장)</div>
+    <div class="brand">잔향 <span>JANHYANG 4.0</span><em>WebGL GPU 3D</em></div>
+    <div class="hint">좌클릭 3연격 · 우클릭 정밀패링(초기화) · Shift 질풍참(처치초기화) · C 업화 · X 도약 · V 충격파 · Z 궁극기 · Q/E 감각</div>
     <div class="actions">
       <button id="btn-fullscreen" type="button">전체화면 (F11)</button>
-      <a class="primary" href="https://github.com/Change03/janhyang/releases/latest" target="_blank" rel="noopener">Windows 풀버전(멀티) 다운로드</a>
+      <a class="primary" href="https://github.com/Change03/janhyang/releases/latest" target="_blank" rel="noopener">Windows 풀버전(멀티)</a>
     </div>
   </div>
   <div id="stage">
-    <canvas id="game" width="1200" height="720"></canvas>
+    <div id="viewport">
+      <canvas id="gl3d"></canvas>
+      <canvas id="game" width="1200" height="720"></canvas>
+    </div>
     <div id="loading">
-      <h1>잔향</h1>
-      <div class="sub">시각을 바쳐 불꽃을, 청각을 바쳐 날개를 깨우세요</div>
+      <h1>잔향 4.0</h1>
+      <div class="sub">WebGL 2.0 GPU 3D · 오버워치식 스킬 콤보 · 정밀 패링 액션</div>
       <div class="bar"><div></div></div>
-      <div class="status" id="load-status">WebAssembly 엔진 불러오는 중… (최초 1회 5~10초 소요)</div>
+      <div class="status" id="load-status">WebGL 3D 엔진 & WebAssembly 코어 불러오는 중…</div>
     </div>
   </div>
   <script type="module" src="main.js"></script>

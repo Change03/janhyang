@@ -360,6 +360,7 @@ namespace Janhyang
             int savedDamage = hero.Damage;
             int savedParries = hero.Parries;
             int savedBursts = hero.Bursts;
+            float savedUltCharge = hero.UltCharge;
             SenseStats savedStats = hero.Stats;
             float hpMult = AscensionHpMult();
 
@@ -462,6 +463,7 @@ namespace Janhyang
             hero.Damage = savedDamage;
             hero.Parries = savedParries;
             hero.Bursts = savedBursts;
+            hero.UltCharge = savedUltCharge;
             hero.Stats = savedStats;
             hero.Weapons = 1; // 순수 검 + 감각 화염/비행!
             hero.Weapon = 0;
@@ -742,9 +744,15 @@ namespace Janhyang
                 if (victim.Archetype == (byte)Archetype.FlameSovereign) MarkRunAchieve(AchieveId.MidBossSlayer);
                 if (victim.Archetype == (byte)Archetype.BellKeeper) MarkRunAchieve(AchieveId.BellKeeperSlayer);
 
+                // 오버워치 겐지 핵심 시너지: 적 처치 시 질풍참(Shift/F) 쿨타임 즉시 초기화 + 궁극기 +18%!
+                attacker.DashReady = State.Time;
+                attacker.LastDashReset = State.Time;
+                if (attacker.UltUntil <= State.Time)
+                    attacker.UltCharge = Math.Min(100f, attacker.UltCharge + 18f);
+
                 TriggerHitstop(Campaign.IsBoss(victim.Archetype) ? .115f : .080f);
                 AwardStyle(attacker, Campaign.IsBoss(victim.Archetype) ? 900 : 320,
-                    Campaign.IsBoss(victim.Archetype) ? Loc.T("보스 격파!", "BOSS SLAIN!") : Loc.T("격파!", "ELIMINATED!"), 0xFF6E5C);
+                    Campaign.IsBoss(victim.Archetype) ? Loc.T("보스 격파! · 질풍참 초기화", "BOSS SLAIN! · DASH RESET") : Loc.T("격파! · 질풍참 초기화", "ELIMINATED! · DASH RESET"), 0xFF6E5C);
 
                 // 불꽃 연쇄 각인: 화상 상태 적 처치 시 주변 4.8m 화염 폭발!
                 if (Relics.Has(attacker, RelicId.FlameNova) && victim.BurnUntil > State.Time)
@@ -779,23 +787,24 @@ namespace Janhyang
                 victim.BurnTickAt = State.Time + .55f;
         }
 
-        // 시각 2~3단 검격 시 전방 '화염 검기(Flame Slash)' 발사
-        void ReleaseFlameSlash(Fighter p)
+        // 3타 마무리 / 궁극기 각성 / 시각 2~3단 검격 시 전방 '화염 검기(Flame Slash)' 발사
+        void ReleaseFlameSlash(Fighter p, int forcedTier = -1)
         {
-            if (p.SightPower < 2) return;
-            float range = (p.SightPower == 3 ? 8.5f : 6.6f) * (Relics.Has(p, RelicId.SolarCore) ? 1.25f : 1f);
+            int tier = forcedTier > 0 ? forcedTier : p.SightPower;
+            if (tier < 1) return;
+            float range = (tier >= 3 ? 11.5f : tier == 2 ? 7.6f : 5.8f) * (Relics.Has(p, RelicId.SolarCore) ? 1.25f : 1f);
             float dx = Room.Sin(p.StrikeYaw) * Room.Cos(p.StrikePitch);
             float dz = Room.Cos(p.StrikeYaw) * Room.Cos(p.StrikePitch);
             float dy = Room.Sin(p.StrikePitch);
             float eye = p.Altitude + 1.22f;
             float wall = Powers.Obstacle(p.X, eye, p.Z, dx, dy, dz, range, State.Site);
             var cue = Emit(p, SoundKind.FlameSlash, p.X, p.Z, eye, p.StrikeYaw);
-            cue.Variant = p.SightPower;
+            cue.Variant = tier;
             cue.EndX = p.X + dx * wall;
             cue.EndY = eye + dy * wall;
             cue.EndZ = p.Z + dz * wall;
 
-            float rawF = (p.SightPower == 3 ? 38 : 26) * (p.Bot ? 1f : Meta.FireMult);
+            float rawF = (tier >= 3 ? 44 : tier == 2 ? 28 : 20) * (p.Bot ? 1f : Meta.FireMult);
             if (Relics.Has(p, RelicId.EmberBlade)) rawF *= 1.30f;
             int raw = (int)Math.Ceiling(rawF);
 
@@ -806,13 +815,19 @@ namespace Janhyang
                 if (along < 1.1f || along > wall) continue;
                 float side = Math.Abs(rx * dz - rz * dx);
                 float hitY = eye + dy * along;
-                float width = Relics.Has(p, RelicId.SolarCore) ? .98f : .75f;
+                float width = Relics.Has(p, RelicId.SolarCore) ? 1.05f : .82f;
                 if (side > width || hitY < q.Altitude - .2f || hitY > q.Altitude + 2.05f) continue;
-                int dealt = GuardDamage(q, p.X, p.Z, raw, true);
+                int finalRaw = (int)Math.Ceiling(raw * (q.MarkedUntil > State.Time ? 1.35f : 1f));
+                int dealt = GuardDamage(q, p.X, p.Z, finalRaw, true);
                 hits[p.Id, q.Id] += dealt;
                 flameHits[p.Id, q.Id] += dealt;
-                ApplyBurn(p, q, p.SightPower);
-                if (!p.Bot) AwardStyle(p, 110, Loc.T("화염 검기", "FLAME SLASH"), 0xFF9654);
+                if (p.SightPower >= 1 || p.UltUntil > State.Time)
+                    ApplyBurn(p, q, Math.Max(1, p.SightPower));
+                if (!p.Bot)
+                {
+                    p.LastContactHeavy = true;
+                    AwardStyle(p, 110, Loc.T("화염 검기", "FLAME SLASH"), 0xFF9654);
+                }
             }
         }
 
