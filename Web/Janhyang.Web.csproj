@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk.WebAssembly">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <DefineConstants>$(DefineConstants);JANHYANG_WEB</DefineConstants>
+    <WasmMainJSPath>wwwroot/main.js</WasmMainJSPath>
+    <RunAOTCompilation>true</RunAOTCompilation>
+    <WasmBuildNative>true</WasmBuildNative>
+    <PublishTrimmed>false</PublishTrimmed>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <NoWarn>$(NoWarn);CA1416;SYSLIB0014;SYSLIB0039</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="Program.cs" />
+    <Compile Include="../Assets/Janhyang/Core/*.cs" LinkBase="Core" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="../Assets/Janhyang/Resources/ChamberMaterials.bytes" LogicalName="Janhyang.Materials" />
+    <EmbeddedResource Include="../Assets/Janhyang/Resources/BellSky.bytes" LogicalName="Janhyang.BellSky" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,14 @@
+/Library/
+/Temp/
+/Logs/
+/obj/
+/Builds/
+/Build/
+/Build-3.0/
+/UserSettings/
+/.vs/
+/*.csproj
+/*.sln
+Web/bin/
+Web/obj/
+dist/
