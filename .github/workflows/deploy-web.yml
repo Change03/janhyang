@@ -29,8 +29,8 @@ jobs:
         with:
           dotnet-version: '8.0.x'
 
-      - name: Install WebAssembly workload (wasm-tools)
-        run: dotnet workload install wasm-tools
+      - name: Restore WebAssembly workload
+        run: dotnet workload restore Web/Janhyang.Web.csproj
 
       - name: Prepare static web assets
         run: |
@@ -41,6 +41,7 @@ jobs:
           dotnet publish Web/Janhyang.Web.csproj -c Release -o dist
           cp Assets/Janhyang/Resources/TitleArt.png dist/wwwroot/TitleArt.png
           touch dist/wwwroot/.nojekyll
+          ls -la dist/wwwroot dist/wwwroot/_framework | head -n 30
 
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
