@@ -85,13 +85,13 @@ namespace Janhyang.Web
         static int fpsFrames;
 
         [JSImport("uploadFrame", "main.js")]
-        internal static partial void UploadFrame(Span<byte> rgba);
+        internal static partial void UploadFrame([JSMarshalAs<JSType.MemoryView>] Span<byte> rgba);
 
         [JSImport("flushUi", "main.js")]
         internal static partial void FlushUi(string commands);
 
         [JSImport("pushAudio", "main.js")]
-        internal static partial void PushAudio(Span<byte> pcmFloatBytes);
+        internal static partial void PushAudio([JSMarshalAs<JSType.MemoryView>] Span<byte> pcmFloatBytes);
 
         [JSImport("saveStorage", "main.js")]
         internal static partial void SaveStorage(string key, string value);
