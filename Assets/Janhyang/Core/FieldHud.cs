@@ -16,17 +16,17 @@ namespace Janhyang
             DrawText(c, (remaining / 60) + ":" + (remaining % 60).ToString("00"), 1091, 23, 70, 46, 19, gold, true, 2);
             if (!p.Alive || s.Phase != Phase.Playing)
                 return;
-            FillRect(c, 329, 626, 325, 69, panel, 224);
-            string loadout = "1 검" + ((p.Weapons & 2) != 0 ? "     2 정밀총" : "") + ((p.Weapons & 4) != 0 ? "     3 산탄포" : "");
-            DrawText(c, loadout, 345, 631, 296, 28, 16, White, true);
-            string tool = p.AnchorUntil > s.Time ? "B  표식 복귀   " + (p.AnchorUntil - s.Time).ToString("0.0") + "초" : p.Charges > 0 ? "B  " + Field.Names[(int)p.Tool] + "   ×" + p.Charges : "T  물자 획득";
-            DrawText(c, tool, 345, 659, 296, 26, 15, p.Charges > 0 || p.AnchorUntil > s.Time ? Field.Colors[(int)p.Tool] : Muted, true);
+            DrawFrame(c, 358, 598, 250, 98, panel, 232, gold, true);
+            string loadout = "1 검" + ((p.Weapons & 2) != 0 ? "  2 정밀총" : "") + ((p.Weapons & 4) != 0 ? "  3 산탄포" : "");
+            DrawText(c, loadout, 372, 608, 222, 28, 15, White, true);
+            string tool = p.AnchorUntil > s.Time ? "B  표식 복귀  " + (p.AnchorUntil - s.Time).ToString("0.0") + "s" : p.Charges > 0 ? "B  " + Field.Names[(int)p.Tool] + "  ×" + p.Charges : "T  물자 획득";
+            DrawText(c, tool, 372, 642, 222, 26, 14, p.Charges > 0 || p.AnchorUntil > s.Time ? Field.Colors[(int)p.Tool] : Muted, true);
             if (p.Kits > 0)
             {
-                FillRect(c, 329, 598, 325, 24, panel, 221);
-                DrawText(c, p.MendUntil > s.Time ? "응급처치   " + (p.MendUntil - s.Time).ToString("0.0") + "초" : "H   구급함   ×1", 340, 597, 300, 26, 14, Field.Colors[(int)Supply.Medicine], true);
+                DrawFrame(c, 358, 566, 250, 26, panel, 226, Field.Colors[(int)Supply.Medicine], false);
+                DrawText(c, p.MendUntil > s.Time ? "응급처치   " + (p.MendUntil - s.Time).ToString("0.0") + "s" : "H  구급함  ×1", 370, 566, 226, 26, 13, Field.Colors[(int)Supply.Medicine], true);
                 if (p.MendUntil > s.Time)
-                    FillRect(c, 329, 621, 325 * Room.Clamp(1 - (p.MendUntil - s.Time) / Field.MendTime, 0, 1), 2, Field.Colors[(int)Supply.Medicine]);
+                    FillRect(c, 358, 590, 250 * Room.Clamp(1 - (p.MendUntil - s.Time) / Field.MendTime, 0, 1), 2, Field.Colors[(int)Supply.Medicine]);
             }
 
             if (Net.Local.Sight > 1)

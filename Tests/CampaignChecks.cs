@@ -220,6 +220,13 @@ namespace Janhyang.Tests
                 game.Update(1f / 60);
                 Paint(game, surface, capture, "v3-05-combat-telegraph-toast");
 
+                // 05b: 저체력(30%) + 지연 피격 잔상 + 심장박동 진홍 비네트 + 중앙 위기 미니 HP바 캡처
+                me.Hp = 38;
+                game.Update(1f / 60);
+                Paint(game, surface, capture, "v3-05b-low-hp-combat");
+                me.Hp = me.MaxHp;
+                game.Update(1f / 60);
+
                 // 06: 시각 3단 완전 암전 360도 동심원 음파 레이더 캡처
                 game.Restore();
                 game.Ability(0, false); game.Ability(0, false); game.Ability(0, false);

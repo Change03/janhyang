@@ -152,6 +152,7 @@ function flushUi(cmds) {
     } else if (op === 'L') {
       ctx.strokeStyle = rgbCss(+p[5], 255);
       ctx.lineWidth = +p[6];
+      ctx.lineCap = 'round';
       ctx.beginPath();
       ctx.moveTo(+p[1], +p[2]);
       ctx.lineTo(+p[3], +p[4]);

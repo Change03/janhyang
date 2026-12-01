@@ -144,7 +144,7 @@ namespace Janhyang
                 c.Line(0, 64, 1200, 64, 0x2F4442, 1);
 
                 Logo(c, 48, 20);
-                DrawText(c, "JANHYANG  3.0", 88, 15, 190, 34, 14, Muted, true);
+                DrawText(c, "JANHYANG  3.1", 88, 15, 190, 34, 14, Muted, true);
 
                 // 상단 잔향석 잔액 배지 & 한/영 실시간 언어 전환
                 FillRect(c, 376, 14, 130, 36, 0x162422, 232);
@@ -199,18 +199,19 @@ namespace Janhyang
                 });
 
                 // 우측 하단 스팀 상용급 메타 성장 허브 카드 (잔향의 서고 · 도전과제 · 1대1 결투)
-                FillRect(c, 704, 472, 448, 184, 0x101B1E, 234);
+                DrawFrame(c, 704, 472, 448, 184, 0x0E191C, 238, Gold, true);
                 FillRect(c, 704, 472, 4, 184, Gold);
                 DrawText(c, Loc.T("잔향의 서고 & 여정", "SANCTUM"), 726, 482, 230, 34, 21, White, true);
                 DrawText(c, "★ " + Profile.AchieveProgressCount() + " / " + PlayerProfile.AchieveCount + "   ·   ◆ " + Profile.Shards, 944, 486, 194, 26, 13, Gold, true, 2);
+                c.Line(724, 514, 1134, 514, 0x2A3F3D, 1);
                 string themeLine = Loc.T("검 테마: ", "Blade: ") + PlayerProfile.ThemeName(Profile.ActiveTheme) + "   ·   " + Loc.T("수라 ", "Ascension ") + Profile.SelectedAscension + "/" + PlayerProfile.MaxAscension;
-                DrawText(c, themeLine, 726, 518, 412, 26, 14, 0x9BDCD0, true);
+                DrawText(c, themeLine, 726, 520, 412, 24, 14, 0x9BDCD0, true);
                 string progressLine = Book.GauntletClears > 0 || Book.BestEndlessWave > 0
                     ? Loc.T("시련 " + Book.GauntletClears + "회 정복 · 무한 최고 " + Book.BestEndlessWave + "W · 잔향석으로 영구 강화",
                         Book.GauntletClears + " Clears · Best Endless W" + Book.BestEndlessWave + " · Permanent Upgrades")
                     : Loc.T("전투로 잔향석을 모아 서고에서 영구 강화와 검 테마를 해금하세요.",
                         "Earn Shards in combat to unlock permanent upgrades & blade skins.");
-                DrawText(c, progressLine, 726, 545, 412, 28, 13, Muted);
+                DrawText(c, progressLine, 726, 546, 412, 28, 13, Muted);
                 DrawButton(c, Loc.T("잔향의 서고", "Sanctum"), 724, 586, 152, 48, delegate { Screen = ScreenId.Sanctum; }, true);
                 DrawButton(c, Loc.T("도전과제", "Achieve"), 884, 586, 122, 48, delegate { Screen = ScreenId.Achievements; });
                 DrawButton(c, Loc.T("종루 1대1", "1v1 Duel"), 1014, 586, 122, 48, BellDuel);
@@ -270,63 +271,128 @@ namespace Janhyang
 
         void CourtLoadout(ISurface c, RoundState s, Fighter p)
         {
-            const int dark=0x132026, gold=0xF3B778, wind=0x8CE8D8;
-            // 보유 각인 뱃지 표시 (시련 / 무한 웨이브)
+            const int dark = 0x0E181C, fire = 0xF59056, wind = 0x79E8D6;
+            // 보유 각인 뱃지 표시 (체력 카드 바로 위 y=566)
             if (p.Relics != 0)
             {
-                float rx = 25;
+                float rx = 24;
                 for (int i = 0; i < Relics.Total; i++)
                 {
                     if ((p.Relics & (1 << i)) == 0) continue;
-                    FillRect(c, rx, 594, 54, 24, dark, 224);
-                    FillRect(c, rx, 594, 54, 2, Relics.Colors[i]);
-                    DrawText(c, Relics.ShortName(i), rx + 2, 595, 50, 23, 12, Relics.Colors[i], true, 1);
+                    FillRect(c, rx, 566, 54, 24, dark, 232);
+                    FillRect(c, rx, 566, 54, 2, Relics.Colors[i]);
+                    c.Line(rx, 590, rx + 54, 590, 0x263A38, 1);
+                    DrawText(c, Relics.ShortName(i), rx + 2, 567, 50, 22, 12, Relics.Colors[i], true, 1);
                     rx += 58;
                     if (rx > 580) break;
                 }
             }
 
-            FillRect(c,25,624,296,72,dark,232);
-            FillRect(c,25,624,3,72,p.Hp <= p.MaxHp * .30f ? 0xE65245 : gold);
-            DrawText(c,Loc.T("체력", "HP"),41,629,57,24,13,Muted,true);
-            DrawText(c,p.Hp + " / " + p.MaxHp,39,649,106,32,20,p.Hp <= p.MaxHp * .30f ? 0xFF7B6B : White,true);
-            string guard=p.Weapon==2 ? Loc.T("3  산탄포", "3 Scatter") : p.Weapon==1 ? (s.Rule==Rule.Survival ? Loc.T("2  정밀총", "2 Rifle") : Loc.T("2  단발총", "2 Pistol")) : p.BrokenUntil>s.Time ? Loc.T("방어 붕괴", "GUARD BROKEN") : p.WhiffUntil>s.Time ? Loc.T("후딜", "RECOVER") : p.LinkUntil>s.Time ? Loc.T("적중 · C 연계!", "HIT · C LINK!") : p.Blocking ? Loc.T("방어 ", "GUARD ") + (int)p.Poise : p.Combo>0 && s.Time-p.LastBlade<1.45f ? Loc.T("검 " + p.Combo + "연계", "COMBO " + p.Combo) : Loc.T("1 검 · 우클릭 방어", "1 Blade · RMB Parry");
-            DrawText(c,guard,138,632,170,28,15,p.LinkUntil>s.Time ? gold : White,true,2);
-            DrawText(c,p.DashReady>s.Time ? Loc.T("회피  ", "DASH ") + (p.DashReady-s.Time).ToString("0.0") + "s" : Loc.T("Space 점프 · F 회피", "Space Jump · F Dodge"),138,658,170,22,12,Muted,false,2);
-            FillRect(c,40,686,266,4,Edge);
-            FillRect(c,40,686,266*Room.Clamp(p.Hp/(float)Math.Max(1,p.MaxHp),0,1),4,p.Hp <= p.MaxHp * .30f ? 0xE65245 : gold);
+            // 좌측 하단 대형 바이탈리티 HUD (세키로/하데스급 18px 체력바 + 지연 피격 잔상 + 자세 바 + 회피 키캡)
+            float hpR = Room.Clamp(p.Hp / (float)Math.Max(1, p.MaxHp), 0, 1);
+            bool critical = hpR <= .35f;
+            int hpMain = critical ? 0xFF4545 : hpR <= .55f ? 0xF58A42 : 0x3ED49A;
+            int hpBright = critical ? 0xFF968C : hpR <= .55f ? 0xFFCA85 : 0x8EF7C8;
+            DrawFrame(c, 24, 598, 324, 98, dark, 236, hpMain, true, critical ? 0x8C2C2E : 0x2E4745);
 
-            if(s.Rule!=Rule.Survival && s.Rule!=Rule.Gauntlet && s.Rule!=Rule.Endless && s.Lesson==Lesson.None && s.Time-s.ObjectiveOpens+(s.Rule==Rule.Duel ? 35 : s.TargetScore>3 ? 5 : 0)<5)
-                DrawText(c,Loc.T("공중에서 벽 옆 Space 벽차기 · X 비행", "Near Wall: Space Wall-Kick · X Flight"),35,594,340,24,14,White,true);
-            if(p.EarPower>=2 && (p.Weapon==0 || p.WingTier>=2))
+            // 상단 좌측: 굵은 대형 HP 수치
+            DrawText(c, "HP", 40, 608, 30, 24, 13, hpMain, true);
+            DrawText(c, p.Hp.ToString(), 68, 600, 74, 38, 29, critical ? 0xFF7D75 : White, true);
+            DrawText(c, "/ " + p.MaxHp, 130, 610, 64, 24, 14, Muted, true);
+            if (critical)
             {
-                FillRect(c,942,594,233,24,dark,212);
-                string airHint = p.WingTier >= 2 && p.AirCutsLeft > 0 ? Loc.T("방향 + X  질풍 꺾기 ×", "Dir + X  Air Cut ×") + p.AirCutsLeft : Loc.T("우클릭  화염탄 역풍 반사", "RMB  Wind-Return Fireball");
-                DrawText(c,airHint,948,593,218,26,13,wind,true,2);
+                FillRect(c, 190, 608, 46, 20, 0x7A1C20, 230);
+                DrawText(c, Loc.T("위험!", "LOW!"), 190, 608, 46, 20, 11, 0xFFD2CE, true, 1);
             }
-            bool primed=false;
-            foreach(var bolt in s.Flames)
-                if(bolt.Owner==p.Id && bolt.Tier==3 && !bolt.Returned) primed=true;
+
+            // 상단 우측: 무기 · 연계 상태
+            string guard = p.Weapon == 2 ? Loc.T("3 산탄포", "3 Scatter")
+                : p.Weapon == 1 ? (s.Rule == Rule.Survival ? Loc.T("2 정밀총", "2 Rifle") : Loc.T("2 단발총", "2 Pistol"))
+                : p.BrokenUntil > s.Time ? Loc.T("방어 붕괴!", "BROKEN!")
+                : p.WhiffUntil > s.Time ? Loc.T("후딜", "RECOVER")
+                : p.LinkUntil > s.Time ? Loc.T("적중 · C 연계!", "HIT · C LINK!")
+                : p.Blocking ? Loc.T("방어 중", "GUARDING")
+                : p.Combo > 0 && s.Time - p.LastBlade < 1.45f ? Loc.T("검 " + p.Combo + "연계", "COMBO " + p.Combo)
+                : Loc.T("1 검", "1 Blade");
+            DrawText(c, guard, 200, 606, 134, 24, 14, p.LinkUntil > s.Time ? Gold : p.BrokenUntil > s.Time ? 0xFF7B6B : White, true, 2);
+
+            // 중단: 초선명 18px 메인 체력바 + 백금 피격 지연 잔상 + 5등분 눈금
+            DrawVitalBar(c, 40, 642, 292, 18, hpR, hpTrail, hpMain, hpBright, 0xFFF2C8, 5);
+
+            // 하단: 자세(Poise) 바 + [F] 회피 쿨타임 상태
+            float maxPoise = Relics.Has(p, RelicId.IronPoise) ? 150f : 100f;
+            float poiseR = Room.Clamp(p.Poise / maxPoise, 0, 1);
+            DrawText(c, Loc.T("자세", "POISE"), 40, 668, 44, 20, 11, Muted, true);
+            FillRect(c, 84, 675, 118, 6, 0x182529, 240);
+            FillRect(c, 84, 675, 118 * poiseR, 6, p.BrokenUntil > s.Time ? 0xFF6B5E : wind, 235);
+            bool dashOk = s.Time >= p.DashReady;
+            DrawKeycap(c, "F", 214, 667, 22, 20, dashOk ? wind : 0x4A5E5B, dashOk);
+            DrawText(c, dashOk ? Loc.T("회피 준비", "Dodge Ready") : (p.DashReady - s.Time).ToString("0.0") + "s", 240, 667, 92, 20, 12, dashOk ? White : Muted, dashOk, 2);
+
+            if (s.Rule != Rule.Survival && s.Rule != Rule.Gauntlet && s.Rule != Rule.Endless && s.Lesson == Lesson.None && s.Time - s.ObjectiveOpens + (s.Rule == Rule.Duel ? 35 : s.TargetScore > 3 ? 5 : 0) < 5)
+                DrawText(c, Loc.T("공중에서 벽 옆 Space 벽차기 · X 비행", "Near Wall: Space Wall-Kick · X Flight"), 35, 566, 340, 24, 14, White, true);
+
+            if (p.EarPower >= 2 && (p.Weapon == 0 || p.WingTier >= 2))
+            {
+                DrawFrame(c, 926, 566, 252, 25, dark, 222, wind, false);
+                string airHint = p.WingTier >= 2 && p.AirCutsLeft > 0 ? Loc.T("방향 + X  질풍 꺾기 ×", "Dir + X  Air Cut ×") + p.AirCutsLeft : Loc.T("우클릭  화염탄 역풍 반사", "RMB  Wind-Return Fireball");
+                DrawText(c, airHint, 932, 566, 238, 25, 13, wind, true, 2);
+            }
+
+            bool primed = false;
+            foreach (var bolt in s.Flames)
+                if (bolt.Owner == p.Id && bolt.Tier == 3 && !bolt.Returned) primed = true;
             string sightBuff = p.SightPower == 0 ? Loc.T("정상 시야", "Full Sight") : p.SightPower == 1 ? Loc.T("공격 +25% · 화상", "DMG +25% · Burn") : p.SightPower == 2 ? Loc.T("공격 +50% · 화염검기", "DMG +50% · Wave") : Loc.T("공격 +85% · 암전", "DMG +85% · Blind");
             string earBuff = p.EarPower == 0 ? Loc.T("입체 음향", "3D Audio") : p.EarPower == 1 ? Loc.T("속도 +13% · 도약", "SPD +13% · Leap") : p.EarPower == 2 ? Loc.T("속도 +26% · 역풍반사", "SPD +26% · Return") : Loc.T("속도 +39% · 천공비행", "SPD +39% · Flight");
-            CourtSense(c,644,Loc.T("Q 시각", "Q SIGHT"),"C",true,Net.Local.Sight,p.SightPower,p.FlameReady-s.Time,p.SightAt-s.Time,Powers.Attune(Math.Max(1,Net.Local.Sight),p),gold,sightBuff,primed);
-            CourtSense(c,918,Loc.T("E 청각", "E HEAR"),"X",false,Net.Local.Ear,p.EarPower,p.WingReady-s.Time,p.EarAt-s.Time,Powers.Attune(Math.Max(1,Net.Local.Ear),p),wind,earBuff,false,p.WingTier>=2 && p.AirCutsLeft>0);
+
+            float flameCdMax = Powers.FireCooldown(Math.Max(1, p.SightPower), p);
+            float wingCdMax = Powers.WingCooldown(Math.Max(1, p.EarPower), p);
+            CourtSense(c, 618, "Q", Loc.T("시각", "SIGHT"), "C", true, Net.Local.Sight, p.SightPower, p.FlameReady - s.Time, flameCdMax, p.SightAt - s.Time, Powers.Attune(Math.Max(1, Net.Local.Sight), p), fire, sightBuff, primed, false);
+            CourtSense(c, 904, "E", Loc.T("청각", "HEAR"), "X", false, Net.Local.Ear, p.EarPower, p.WingReady - s.Time, wingCdMax, p.EarAt - s.Time, Powers.Attune(Math.Max(1, Net.Local.Ear), p), wind, earBuff, false, p.WingTier >= 2 && p.AirCutsLeft > 0);
         }
 
-        static void CourtSense(ISurface c,float x,string sense,string key,bool isFlame,int stage,int active,float wait,float attuneLeft,float attuneMax,int color,string buffText,bool burst,bool airCut=false)
+        void CourtSense(ISurface c, float x, string senseKey, string senseName, string skillKey, bool isFlame, int stage, int active, float wait, float cdMax, float attuneLeft, float attuneMax, int color, string buffText, bool burst, bool airCut)
         {
-            FillRect(c,x,624,257,72,0x132026,232);
-            FillRect(c,x,624,3,72,color,240);
-            DrawText(c,sense+" "+stage+Loc.T("단", ""),x+12,626,125,24,15,White,true);
-            for(int i=0;i<3;i++) FillRect(c,x+171+26*i,636,21,4,i<stage ? (i<active ? color : 0xFFE6A8) : Edge);
-            DrawText(c,buffText,x+12,648,175,20,12,stage==0 ? Muted : color);
+            const float y = 598, w = 274, h = 98;
+            bool lit = stage > 0;
+            DrawFrame(c, x, y, w, h, 0x0E181C, 236, lit ? color : 0x3D5452, true, lit ? color : 0x293E3D);
+
+            // 좌측 기하학 엠블럼 프레임 (눈 / 날개 벡터 아이콘)
+            FillRect(c, x + 12, y + 14, 50, 62, 0x0A1215, 235);
+            c.Line(x + 12, y + 14, x + 62, y + 14, lit ? color : 0x2F4442, 1.4f);
+            c.Line(x + 12, y + 76, x + 62, y + 76, 0x203030, 1);
+            if (isFlame) DrawEyeEmblem(c, x + 37, y + 44, 18, stage, color, time);
+            else DrawWindEmblem(c, x + 37, y + 44, 18, stage, color, time);
+
+            // 상단: [Q]/[E] 키캡 + 감각명 + 3단 굵은 세그먼트
+            DrawKeycap(c, senseKey, x + 72, y + 12, 22, 22, color, lit);
+            DrawText(c, senseName + " " + stage + Loc.T("단", ""), x + 98, y + 11, 86, 24, 15, White, true);
+            for (int i = 0; i < 3; i++)
+            {
+                int segCol = i < stage ? (i < active ? color : 0xFFE6A8) : 0x263634;
+                FillRect(c, x + 188 + 25 * i, y + 19, 21, 7, segCol, 245);
+            }
+
+            // 중단: 패시브 버프 효과 강조
+            DrawText(c, buffText, x + 72, y + 38, 192, 20, 12, lit ? color : Muted, lit);
+
+            // 하단: [C]/[X] 키캡 + 스킬명 + 상태 배지
             string pName = isFlame ? Powers.FlameName(Math.Max(1, stage)) : Powers.WingName(Math.Max(1, stage));
-            string detail=stage==0 ? key+" "+pName : airCut ? Loc.T("X 질풍 꺾기", "X Air Cut") : burst ? Loc.T("C 공중 기폭!", "C Airburst!") : key+" "+pName;
-            string state=stage==0 ? Loc.T("즉시 발동", "Quick") : airCut ? Loc.T("재입력", "Tap") : burst ? Loc.T("재입력", "Tap") : active<stage ? Loc.T("예열중", "Warming") : wait>0 ? wait.ToString("0.0")+"s" : Loc.T("준비됨", "Ready");
-            DrawText(c,detail,x+12,668,162,24,15,stage==0 ? Muted : White,true);
-            DrawText(c,state,x+164,668,82,24,13,active<stage ? 0xFFE6A8 : wait<=0 && stage>0 ? color : Muted,true,2);
+            string detail = stage == 0 ? pName : airCut ? Loc.T("질풍 꺾기", "Air Cut") : burst ? Loc.T("공중 기폭!", "Airburst!") : pName;
+            bool readyNow = (stage > 0 && active >= stage && wait <= 0) || airCut || burst;
+            string state = stage == 0 ? Loc.T("즉시 발동", "Quick") : airCut ? Loc.T("재입력", "Tap") : burst ? Loc.T("재입력", "Tap") : active < stage ? Loc.T("예열중", "Warm") : wait > 0 ? wait.ToString("0.0") + "s" : Loc.T("준비됨", "READY");
+            DrawKeycap(c, skillKey, x + 72, y + 62, 22, 22, color, readyNow || stage == 0);
+            DrawText(c, detail, x + 98, y + 61, 108, 24, 14, lit ? White : Muted, true);
+            DrawText(c, state, x + 194, y + 61, 70, 24, 13, active < stage ? 0xFFE6A8 : readyNow ? color : Muted, true, 2);
+
+            // 최하단 4px 실시간 예열 / 쿨타임 리차지 바
+            FillRect(c, x + 4, y + h - 5, w - 8, 4, 0x162225, 220);
             if (active < stage && attuneMax > .01f)
-                FillRect(c, x + 3, 693, 254 * Room.Clamp(1 - attuneLeft / attuneMax, 0, 1), 3, 0xFFE6A8);
+                FillRect(c, x + 4, y + h - 5, (w - 8) * Room.Clamp(1 - attuneLeft / attuneMax, 0, 1), 4, 0xFFE6A8, 250);
+            else if (stage > 0 && wait > 0 && cdMax > .01f)
+                FillRect(c, x + 4, y + h - 5, (w - 8) * Room.Clamp(1 - wait / cdMax, 0, 1), 4, color, 210);
+            else if (readyNow)
+                FillRect(c, x + 4, y + h - 5, w - 8, 4, color, 240);
         }
 
         void SoloPage(ISurface c)
@@ -553,13 +619,13 @@ namespace Janhyang
         void SanctumPage(ISurface c)
         {
             // 상단 좌측: 잔향석 보유량 패널
-            FillRect(c, 52, 108, 300, 62, Ink, 244);
+            DrawFrame(c, 52, 108, 300, 62, 0x0E181B, 246, Gold, true);
             FillRect(c, 52, 108, 4, 62, Gold);
             DrawText(c, Loc.T("보유 잔향석", "ECHO SHARDS"), 70, 112, 160, 22, 13, Muted, true);
             DrawText(c, "◆  " + Profile.Shards, 70, 132, 260, 34, 24, Gold, true);
 
             // 상단 우측: 수라 난이도 (Ascension 0~5) 선택기
-            FillRect(c, 368, 108, 782, 62, Ink, 244);
+            DrawFrame(c, 368, 108, 782, 62, 0x0E181B, 246, Orange, true);
             FillRect(c, 368, 108, 4, 62, Orange);
             DrawText(c, Loc.T("수라 난이도 (Ascension)", "ASCENSION LEVEL"), 386, 112, 240, 22, 13, Orange, true);
             string ascDesc = Profile.SelectedAscension == 0
@@ -589,14 +655,14 @@ namespace Janhyang
                 bool maxed = lv >= maxLv;
                 bool canBuy = !maxed && Profile.Shards >= cost;
 
-                FillRect(c, x, y, w, h, Ink, 244);
+                DrawFrame(c, x, y, w, h, 0x0F1A1D, 246, maxed ? Gold : canBuy ? Orange : 0x354B48, true);
                 FillRect(c, x, y, w, 3, maxed ? Gold : canBuy ? Orange : Edge);
                 DrawText(c, PlayerProfile.UpgradeName(up), x + 16, y + 10, 224, 28, 18, White, true);
                 DrawText(c, "Lv " + lv + " / " + maxLv, x + 244, y + 12, 92, 24, 14, maxed ? Gold : Orange, true, 2);
                 // 단계 막대
                 float pipW = (w - 32 - (maxLv - 1) * 5) / maxLv;
                 for (int k = 0; k < maxLv; k++)
-                    FillRect(c, x + 16 + k * (pipW + 5), y + 40, pipW, 4, k < lv ? Gold : Edge);
+                    FillRect(c, x + 16 + k * (pipW + 5), y + 40, pipW, 5, k < lv ? Gold : 0x243433);
                 DrawText(c, PlayerProfile.UpgradeDesc(up), x + 16, y + 50, w - 32, 42, 13, Muted);
                 string btnLabel = maxed ? Loc.T("최대 단계 달성", "MAXED OUT") : "◆ " + cost + "   " + Loc.T("강화", "UPGRADE");
                 DrawButton(c, btnLabel, x + 16, y + 98, w - 32, 38, delegate
@@ -617,9 +683,8 @@ namespace Janhyang
                 int cost = PlayerProfile.ThemeCosts[t];
                 bool canAction = unlocked ? !equipped : Profile.Shards >= cost;
 
-                FillRect(c, x, y, w, h, Ink, 244);
+                DrawFrame(c, x, y, w, h, 0x0F1A1D, 246, equipped ? Gold : swatches[t], true);
                 FillRect(c, x, y, 6, h, swatches[t]);
-                if (equipped) FillRect(c, x, y, w, 2, Gold);
                 DrawText(c, PlayerProfile.ThemeName(theme), x + 18, y + 12, 230, 28, 17, White, true);
                 string tag = equipped ? Loc.T("장착 중", "EQUIPPED") : unlocked ? Loc.T("보유", "OWNED") : "◆ " + cost;
                 DrawText(c, tag, x + 248, y + 14, 96, 24, 13, equipped ? Gold : unlocked ? 0x9BDCD0 : Muted, true, 2);
@@ -643,11 +708,11 @@ namespace Janhyang
         void AchievementsPage(ISurface c)
         {
             int done = Profile.AchieveProgressCount();
-            FillRect(c, 52, 108, 1098, 52, Ink, 244);
+            DrawFrame(c, 52, 108, 1098, 52, 0x0E181B, 246, Gold, true);
             FillRect(c, 52, 108, 4, 52, Gold);
             DrawText(c, Loc.T("달성 현황   ★ " + done + " / " + PlayerProfile.AchieveCount, "PROGRESS   ★ " + done + " / " + PlayerProfile.AchieveCount), 72, 114, 300, 26, 18, Gold, true);
             DrawText(c, Loc.T("도전과제 1개 달성 시 잔향석 +35 ◆ 자동 지급 · 보유 ◆ " + Profile.Shards, "+35 ◆ Echo Shards per Achievement · Balance ◆ " + Profile.Shards), 650, 114, 480, 26, 14, Muted, false, 2);
-            FillRect(c, 72, 145, 1058, 6, Edge);
+            FillRect(c, 72, 145, 1058, 6, 0x1D2D2B);
             FillRect(c, 72, 145, 1058 * (done / (float)PlayerProfile.AchieveCount), 6, Gold);
 
             for (int i = 0; i < PlayerProfile.AchieveCount; i++)
@@ -656,7 +721,7 @@ namespace Janhyang
                 bool ok = Profile.HasAchieve(id);
                 int col = i % 2, row = i / 2;
                 float x = 52 + col * 558, y = 172 + row * 64, w = 540, h = 56;
-                FillRect(c, x, y, w, h, ok ? 0x1A2927 : Ink, 242);
+                DrawFrame(c, x, y, w, h, ok ? 0x152524 : 0x0E1719, 244, ok ? Gold : 0x2A3B3A, ok);
                 FillRect(c, x, y, 4, h, ok ? Gold : Edge);
                 DrawText(c, ok ? "★" : "○", x + 12, y + 4, 34, 48, 22, ok ? Gold : 0x52615D, true, 1);
                 DrawText(c, PlayerProfile.AchieveName(id), x + 48, y + 6, 368, 24, 15, ok ? White : Muted, true);
@@ -667,7 +732,7 @@ namespace Janhyang
 
         void Settings(ISurface c)
         {
-            FillRect(c, 265, 44, 670, 632, Ink);
+            DrawFrame(c, 265, 44, 670, 632, 0x0F191C, 248, Orange, true);
             DrawText(c, Loc.T("설정", "Settings"), 311, 66, 555, 62, 38, White, true);
             OptionRow(c, true, Loc.T("게임 음량", "Master Volume"), Volume, 151);
             OptionRow(c, false, Loc.T("마우스 감도", "Mouse Sensitivity"), Sensitivity, 229);
