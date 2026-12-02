@@ -149,6 +149,8 @@ namespace Janhyang
                 return false;
             defender.Parries++;
             defender.LastParry = State.Time;
+            defender.ParryHintKind = 0;
+            defender.ParryHintUntil = 0;
             defender.CounterUntil = State.Time + 1.45f;
             defender.GuardUntil = State.Time;
             defender.GuardReady = State.Time; // 투사체 패링 성공 시 패링 쿨타임 즉시 초기화!
@@ -203,23 +205,45 @@ namespace Janhyang
                     continue;
                 float dmgF = (q == victim ? Powers.FireDamage[b.Tier] : (int)(68 - 32 * d / blastRadius)) * (owner.Bot ? 1f : Meta.FireMult);
                 if (Relics.Has(owner, RelicId.EmberBlade)) dmgF *= 1.30f;
-                if (b.Returned && Relics.Has(owner, RelicId.GaleRiposte)) dmgF *= 1.40f;
+                if (b.Returned) dmgF *= Relics.Has(owner, RelicId.GaleRiposte) ? 1.95f : 1.55f;
                 if (owner.WingTier > 0) dmgF *= 1.20f;
                 if (Relics.Has(q, RelicId.WindShield) && q.WingTier > 0) dmgF *= .55f;
                 if (owner.Bot && (State.Rule == Rule.Gauntlet || State.Rule == Rule.Endless)) dmgF *= AscensionEnemyDmgMult();
                 int damage = Math.Max(1, (int)Math.Ceiling(dmgF));
-                scored |= FlameHit(owner, q, b.Tier, b.X - dx * .75f, b.Z - dz * .75f, damage);
+                bool hitTarget = FlameHit(owner, q, b.Returned ? 3 : b.Tier, b.X - dx * .75f, b.Z - dz * .75f, damage);
+                if (hitTarget && b.Returned)
+                {
+                    q.StunUntil = Math.Max(q.StunUntil, State.Time + .95f);
+                    QueuePush(owner, q, 14f, true);
+                }
+                scored |= hitTarget;
             }
 
             if (manual)
                 owner.Stats.Airbursts++;
             if (scored)
             {
-                if (!owner.Bot) TriggerHitstop(.055f);
+                if (!owner.Bot) TriggerHitstop(b.Returned ? .105f : .055f);
                 if (b.Returned)
                 {
                     owner.Stats.ReturnHits++;
-                    if (!owner.Bot) { MarkRunAchieve(AchieveId.WindReturner); AwardStyle(owner, 380, Loc.T("반사탄 직격!", "RETURN HIT!"), 0x8AF7E8); }
+                    owner.LastReturnHit = State.Time;
+                    owner.LastContactHeavy = true;
+                    if (!owner.Bot)
+                    {
+                        // 역풍 반사 적중 특대 5중 보상: +750 스타일/콤보 · 궁극기 +25% · HP +18 · 전 스킬 쿨 초기화 · 슬로우모션+범종 공명!
+                        MarkRunAchieve(AchieveId.WindReturner);
+                        if (owner.UltUntil <= State.Time)
+                            owner.UltCharge = Math.Min(100f, owner.UltCharge + 25f);
+                        owner.Hp = Math.Min(owner.MaxHp, owner.Hp + 18);
+                        owner.DashReady = owner.FlameReady = owner.GuardReady = owner.PulseReady = State.Time;
+                        owner.LastDashReset = State.Time;
+                        State.StyleCombo += 2;
+                        State.SlowmoUntil = State.Time + .28f;
+                        Emit(owner, SoundKind.BellToll, b.X, b.Z, b.Y + .5f);
+                        Emit(owner, SoundKind.BossPulse, b.X, b.Z, b.Y);
+                        AwardStyle(owner, 750, Loc.T("✦ 역풍 반사 직격! · 전 스킬 초기화", "✦ WIND RETURN HIT! · ALL RESET"), 0x7CF7E8);
+                    }
                 }
                 else
                 {

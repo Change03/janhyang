@@ -332,6 +332,16 @@ namespace Janhyang
                 c.Line(cx, cy + d, cx - d, cy, dCol, ultOn ? 2.0f : 1.6f);
                 c.Line(cx - d, cy, cx, cy - d, dCol, ultOn ? 2.0f : 1.6f);
             }
+            // 연습장 전용 패링 타이밍 진단 피드백 (조준점 오른쪽 옆에 '조금 빠름' / '조금 늦음' 짧게 표시)
+            if (s.Lesson != Lesson.None && p.ParryHintKind > 0 && p.ParryHintUntil > s.Time && p.Alive)
+            {
+                bool early = p.ParryHintKind == 1;
+                int hCol = early ? 0xFFD470 : 0xFF7B6B;
+                string txt = early ? Loc.T("◀ 조금 빠름", "◀ TOO EARLY") : Loc.T("조금 늦음 ▶", "TOO LATE ▶");
+                FillRect(c, cx + 44, cy - 14, 114, 28, 0x0A1215, 224);
+                FillRect(c, early ? cx + 44 : cx + 155, cy - 14, 3, 28, hCol, 245);
+                DrawText(c, txt, cx + 48, cy - 14, 106, 28, 13, hCol, true, 1);
+            }
             // 질풍참 쿨타임 초기화 즉시 피드백
             if (s.Time - p.LastDashReset < .95f && p.Alive)
             {

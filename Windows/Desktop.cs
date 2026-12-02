@@ -398,9 +398,9 @@ namespace Janhyang.Desktop
             base.OnMouseWheel(e);
             if (!game.InGame || !captured || e.Delta == 0)
                 return;
-            // 마우스 휠로 시각(기본) 또는 Shift+휠로 청각 단계를 직관적으로 조절
-            bool shift = (ModifierKeys & Keys.Shift) != 0;
-            game.Ability(shift ? 1 : 0, e.Delta < 0);
+            // 마우스 휠로 시각(기본) 또는 Ctrl+휠로 청각 단계를 직관적으로 조절 (Shift 질풍참과 완전 분리)
+            bool earAxis = (ModifierKeys & (Keys.Control | Keys.Alt)) != 0;
+            game.Ability(earAxis ? 1 : 0, e.Delta < 0);
         }
 
         protected override void OnKeyDown(KeyEventArgs e)
@@ -478,10 +478,17 @@ namespace Janhyang.Desktop
 
             if (e.KeyCode == Keys.Enter)
                 game.Enter();
+            // Shift는 질풍참 전용, 감각 1단계 회복은 Ctrl/Alt + Q·E 전용 (조작 충돌 0%)
             if (e.KeyCode == Keys.Q)
-                game.Ability(0, e.Shift);
+            {
+                game.Ability(0, e.Control || e.Alt);
+                if (e.Control || e.Alt) e.SuppressKeyPress = true;
+            }
             if (e.KeyCode == Keys.E)
-                game.Ability(1, e.Shift);
+            {
+                game.Ability(1, e.Control || e.Alt);
+                if (e.Control || e.Alt) e.SuppressKeyPress = true;
+            }
             if (e.KeyCode == Keys.R)
                 game.Restore();
             if (e.KeyCode == Keys.D1 || e.KeyCode == Keys.NumPad1)

@@ -216,6 +216,8 @@ namespace Janhyang
         public float BurnUntil, BurnTickAt, PhantomEmpoweredUntil;
         public int BurnOwner = -1, BurnPower, Relics, PerfectDodges;
         public float ParryPerfectUntil, StunUntil, MarkedUntil, SlowUntil, PulseReady, UltCharge, UltUntil, DashY, LastDashReset = -10;
+        public float LastGuardEnd = -10, ParryHintUntil, ParryHintDelta, LastReturnHit = -10;
+        public byte ParryHintKind;
         public bool DoubleJumpUsed, LastContactHeavy;
         public int DashSlashMask;
         public byte Archetype, BossPhase;
@@ -462,7 +464,9 @@ namespace Janhyang
                     p.BurnPower = 0;
                     p.AirCutsLeft = 0;
                     p.ParryPerfectUntil = p.StunUntil = p.MarkedUntil = p.SlowUntil = p.PulseReady = p.UltUntil = p.DashY = 0;
-                    p.LastDashReset = -10;
+                    p.LastDashReset = p.LastGuardEnd = p.LastReturnHit = -10;
+                    p.ParryHintUntil = p.ParryHintDelta = 0;
+                    p.ParryHintKind = 0;
                     p.DoubleJumpUsed = p.LastContactHeavy = false;
                     p.DashSlashMask = p.SeenPulse = p.SeenUltimate = 0;
                     if (State.Rule != Rule.Gauntlet && State.Rule != Rule.Endless)
@@ -808,6 +812,13 @@ namespace Janhyang
             p.SeenUltimate = c.Ultimate;
             bool stunned = State.Time < p.StunUntil;
             bool freeState = !stunned && State.Time >= p.BrokenUntil;
+            // 연습장 패링 타이밍 진단: 피격 직후(0.01~0.65초)에 우클릭을 눌렀다면 '조금 늦음' 기록!
+            if (guard && !p.Bot && State.Time - p.LastHit > .005f && State.Time - p.LastHit <= .65f)
+            {
+                p.ParryHintKind = 2;
+                p.ParryHintDelta = State.Time - p.LastHit;
+                p.ParryHintUntil = State.Time + 1.25f;
+            }
             // 오버워치식 즉시 캔슬! 평타/화염 선딜·후딜·헛방 중에도 우클릭 정밀 패링과 질풍참(Shift)을 즉시 발동 가능!
             if (freeState)
             {
@@ -820,7 +831,9 @@ namespace Janhyang
                     float relicGrace = Relics.Has(p, RelicId.GaleRiposte) ? .08f : 0f;
                     p.ParryPerfectUntil = State.Time + ParryPerfectWindow + metaGrace + relicGrace;
                     p.GuardUntil = State.Time + GuardWindow + metaGrace + relicGrace;
-                    p.GuardReady = State.Time + GuardCooldown;
+                    p.LastGuardEnd = p.GuardUntil;
+                    float gCd = (!p.Bot && (State.Lesson == Lesson.Reflection || State.Lesson == Lesson.Parry)) ? .95f : GuardCooldown;
+                    p.GuardReady = State.Time + gCd;
                     Emit(p, SoundKind.DrawBlade, p.X, p.Z, p.Altitude + 1.25f);
                 }
                 else if (dash && State.Time >= p.DashReady && State.Time >= p.DashUntil)
@@ -1037,6 +1050,8 @@ namespace Janhyang
                         // 저스트 패링 성공: 공격 완전 무효 + 공격자 1.05초 스턴 + 패링 쿨 0초 초기화 + 질풍참 쿨 -2초 + 반격 일섬 장전!
                         victim.Parries++;
                         victim.LastParry = State.Time;
+                        victim.ParryHintKind = 0;
+                        victim.ParryHintUntil = 0;
                         victim.CounterUntil = State.Time + 1.45f;
                         victim.GuardUntil = State.Time; // 패링 성공 즉시 스탠스 해제 → 0프레임 반격 일섬 가능!
                         victim.GuardReady = State.Time; // 성공 시 패링 쿨타임 즉시 초기화!
@@ -1070,6 +1085,13 @@ namespace Janhyang
                         if (!victim.Bot) AwardStyle(victim, 110, Loc.T("튕겨내기", "DEFLECT"), 0x8AF7E8);
                         return;
                     }
+                }
+                // 패링 실패 시 직전(0.01~0.90초)에 패링 윈도우가 막 끝났다면 '조금 빠름' 기록!
+                if (!gun && !gambit && !victim.Bot && victim.GuardUntil <= State.Time && State.Time - victim.LastGuardEnd > .005f && State.Time - victim.LastGuardEnd <= .90f)
+                {
+                    victim.ParryHintKind = 1;
+                    victim.ParryHintDelta = State.Time - victim.LastGuardEnd;
+                    victim.ParryHintUntil = State.Time + 1.25f;
                 }
                 int baseRaw;
                 if (gambit)

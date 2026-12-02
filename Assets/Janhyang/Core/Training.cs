@@ -29,7 +29,7 @@ namespace Janhyang
             Fighter me = State.Fighters[0], partner = State.Fighters[1];
             me.X = partner.X = 0;
             me.Z = -3.95f;
-            partner.Z = pressure ? 2.4f : reflection ? 3.1f : powerLab ? .15f : -2.05f;
+            partner.Z = pressure ? 2.4f : reflection ? 4.6f : powerLab ? .15f : -2.05f;
             me.Yaw = 0;
             partner.Yaw = (float)Math.PI;
             commands[0].Yaw = me.Yaw;

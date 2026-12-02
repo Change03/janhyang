@@ -441,6 +441,12 @@ namespace Janhyang
                 return false;
             }
 
+            if (!q.Bot && q.GuardUntil <= State.Time && State.Time - q.LastGuardEnd > .005f && State.Time - q.LastGuardEnd <= .90f)
+            {
+                q.ParryHintKind = 1;
+                q.ParryHintDelta = State.Time - q.LastGuardEnd;
+                q.ParryHintUntil = State.Time + 1.25f;
+            }
             int damage = GuardDamage(q, sourceX, sourceZ, raw, tier >= 2);
             if (damage < raw && tier >= 2)
                 damage = Math.Max(damage, (int)Math.Ceiling(raw * (tier == 3 ? .75f : .65f)));

@@ -292,7 +292,7 @@ namespace Janhyang.Web
             {
                 var e = s.Events[i];
                 float age = s.Time - e.Time;
-                if (age < 0 || age > .55f) continue;
+                if (age < 0 || age > .75f) continue;
                 if (!firstEv) sb.Append(',');
                 firstEv = false;
                 sb.Append('[').Append(e.Id).Append(',').Append((int)e.Kind).Append(',').Append(e.Actor).Append(',')

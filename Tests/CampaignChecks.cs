@@ -370,6 +370,76 @@ namespace Janhyang.Tests
             u.Set(0, uc);
             Step(u, 4);
             Check(e.Hp <= 65 && h.UltUntil <= u.State.Time, "v4 second Z during overdrive unleashes Absolute Silence finisher");
+
+            // 7) v4.1: 1관문 잿빛 검객 첫 피격 후 측면 회피 스텝 + 금속 발소리 파동 1회 (같은 자리 연사 시 빗나감!)
+            var s1 = new Arena();
+            s1.StartGauntlet();
+            Step(s1, 140);
+            var h1 = s1.State.Fighters[0];
+            var ash = s1.State.Fighters[1];
+            h1.X = 0; h1.Z = -6.0f; h1.Yaw = 0;
+            ash.X = 0; ash.Z = 0; ash.Yaw = (float)Math.PI;
+            var sc = new Command { Sight = 2, Yaw = 0 };
+            s1.Set(0, sc);
+            Step(s1, 20);
+            sc.Cast++;
+            s1.Set(0, sc);
+            bool sawMetalStep = false;
+            float maxSideX = 0;
+            for (int i = 0; i < 90; i++)
+            {
+                Step(s1, 1);
+                maxSideX = Math.Max(maxSideX, Math.Abs(ash.X));
+                if (s1.State.Events.Any(ev => ev.Actor == ash.Id && ev.Kind == SoundKind.Metal && Math.Abs(ev.X) > 1.2f))
+                    sawMetalStep = true;
+            }
+            Check(ash.Hp < ash.MaxHp && maxSideX > 1.6f && sawMetalStep, "v4.1 ash blader sidesteps after first hit and emits metal step wave");
+
+            // 8) v4.1: 역풍 반사 연습장 패링 타이밍 진단('조금 빠름' / '조금 늦음') & 반사 적중 5중 보상 검증
+            var refA = new Arena();
+            refA.Add(0, false);
+            refA.StartTraining(false, true, false);
+            Step(refA, 145);
+            var rm = refA.State.Fighters[0];
+            var rp = refA.State.Fighters[1];
+            var rc = new Command { Ear = 2, Yaw = 0 };
+            refA.Set(0, rc);
+            // 일부러 화염탄 발사보다 일찍 우클릭 → 윈도우가 막 끝난 직후 피격 → '조금 빠름'(ParryHintKind==1)
+            bool testedEarly = false;
+            for (int i = 0; i < 320 && !testedEarly; i++)
+            {
+                var bolt = refA.State.Flames.FirstOrDefault();
+                if (bolt != null && bolt.Z > rm.Z + 5.8f && rm.LastGuardEnd < 0)
+                {
+                    rc.Guard++;
+                    refA.Set(0, rc);
+                }
+                Step(refA, 1);
+                if (rm.ParryHintKind == 1) testedEarly = true;
+            }
+            Check(testedEarly, "v4.1 reflection drill reports too-early parry hint");
+            // 피격 직후 늦게 우클릭 → '조금 늦음'(ParryHintKind==2)
+            rm.LastHit = refA.State.Time - .12f;
+            rm.GuardReady = refA.State.Time;
+            rc.Guard++;
+            refA.Set(0, rc);
+            Step(refA, 2);
+            Check(rm.ParryHintKind == 2, "v4.1 reflection drill reports too-late parry hint");
+
+            // 9) v4.1: 화염탄 역풍 반사 적중 시 특대 보상(피해 1.55배 · 궁극기 +25% · 전 스킬 쿨 초기화 · 스타일 +750)
+            var rw = new Arena();
+            rw.StartGauntlet();
+            Step(rw, 140);
+            var rh = rw.State.Fighters[0];
+            var re = rw.State.Fighters[1];
+            rh.X = 0; rh.Z = -4.0f; rh.Yaw = 0; rh.Hp = 90; rh.UltCharge = 10f;
+            rh.DashReady = rw.State.Time + 4f; rh.FlameReady = rw.State.Time + 3f;
+            re.Bot = false; re.X = 0; re.Z = 2.0f; re.Yaw = (float)Math.PI; re.Hp = 200; re.MaxHp = 200; re.Sight = 2; re.SightPower = 2;
+            rw.Set(1, new Command { Sight = 2, Yaw = (float)Math.PI });
+            rw.State.Flames.Add(new Fireball { Id = 9901, Owner = re.Id, Tier = 2, X = 0, Y = 1.38f, Z = -2.6f, VX = 0, VY = 0, VZ = -14f, Left = 12f });
+            rw.Set(0, new Command { Ear = 2, Guard = 1, Yaw = 0 });
+            for (int i = 0; i < 140 && rh.Stats.ReturnHits == 0; i++) Step(rw, 1);
+            Check(rh.Stats.ReturnHits == 1 && rh.UltCharge >= 35f && rh.Hp >= 108 && rh.DashReady <= rw.State.Time + .05f && re.Hp <= 200 - 90, "v4.1 wind return hit grants massive reward and resets all skills");
         }
     }
 }

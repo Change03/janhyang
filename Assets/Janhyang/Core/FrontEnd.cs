@@ -144,7 +144,7 @@ namespace Janhyang
                 c.Line(0, 64, 1200, 64, 0x2F4442, 1);
 
                 Logo(c, 48, 20);
-                DrawText(c, "JANHYANG  4.0", 88, 15, 190, 34, 14, Muted, true);
+                DrawText(c, "JANHYANG  4.1", 88, 15, 190, 34, 14, Muted, true);
 
                 // 상단 잔향석 잔액 배지 & 한/영 실시간 언어 전환
                 FillRect(c, 376, 14, 130, 36, 0x162422, 232);
@@ -185,7 +185,12 @@ namespace Janhyang
                 DrawButton(c, Loc.T("시련의 종루  ·  7관문 캠페인", "BELL TOWER  ·  7-STAGE CAMPAIGN") + ascSuffix, 56, 388, 404, 62, GauntletRun, true);
                 DrawButton(c, Loc.T("무한 잔향  ·  웨이브 · 12종 각인", "ENDLESS ECHO  ·  WAVES & 12 RELICS"), 56, 460, 404, 52, EndlessRun);
                 DrawButton(c, Loc.T("자유 대전 · 도전", "Custom & Trials"), 56, 522, 196, 48, delegate { Screen = ScreenId.Solo; });
-                DrawButton(c, Loc.T("친구와 대전", "Multiplayer"), 264, 522, 196, 48, delegate
+#if JANHYANG_WEB
+                string multiLabel = Loc.T("친구 대전 · Windows판", "Multiplayer · Win");
+#else
+                string multiLabel = Loc.T("친구와 대전", "Multiplayer");
+#endif
+                DrawButton(c, multiLabel, 264, 522, 196, 48, delegate
                 {
                     Net.Notice = "";
                     Screen = ScreenId.Multiplayer;
@@ -228,7 +233,11 @@ namespace Janhyang
                 : Screen == ScreenId.Online ? Loc.T("코드 대전", "Online Room")
                 : Screen == ScreenId.Sanctum ? Loc.T("잔향의 서고 · 영구 강화", "SANCTUM · PERMANENT UPGRADES")
                 : Screen == ScreenId.Achievements ? Loc.T("도전과제 (16종)", "ACHIEVEMENTS (16)")
+#if JANHYANG_WEB
+                : Loc.T("친구 대전 · Windows판 전용", "Multiplayer · Windows Only");
+#else
                 : Loc.T("친구와 대전", "Multiplayer");
+#endif
             Logo(c, 50, 40);
             DrawText(c, name, 91, 20, 760, 70, 34, White, true);
             DrawButton(c, Loc.T("돌아가기", "Back"), 1003, 32, 149, 42, Esc);
@@ -245,23 +254,42 @@ namespace Janhyang
                 AchievementsPage(c);
             else
             {
-                FillRect(c, 60, 151, 520, 411, Ink, 239);
-                FillRect(c, 604, 151, 536, 411, Ink, 239);
-                FillRect(c, 60, 151, 520, 4, 0x83B9AA);
-                FillRect(c, 604, 151, 536, 4, Orange);
-                DrawText(c, "같은 네트워크", 89, 187, 459, 64, 32, White, true);
-                DrawText(c, "같은 Wi-Fi나 유선 LAN에서 최대 세 명이 겨룹니다. 한 명이 방을 열면 친구 화면에 대기실이 나타납니다.", 90, 270, 450, 95, 20, Muted);
-                DrawButton(c, "방 만들기", 90, 441, 215, 60, Host, true);
-                DrawButton(c, "방 찾기", 318, 441, 229, 60, OpenLan);
-                DrawText(c, "코드 대전", 636, 187, 456, 64, 32, White, true);
-                DrawText(c, "각자 집에서 같은 방에 모이세요. 방을 만든 사람이 초대 코드를 복사해서 보내면 됩니다.", 636, 270, 460, 95, 20, Muted);
-                DrawButton(c, "인터넷 친구 방", 636, 441, 472, 60, delegate
+#if JANHYANG_WEB
+                DrawFrame(c, 60, 106, 1080, 42, 0x241614, 240, Orange, true);
+                FillRect(c, 60, 106, 4, 42, Orange);
+                DrawText(c, Loc.T("브라우저(웹) 버전은 싱글플레이 전용입니다. 친구와의 LAN · 초대 코드 대전은 화면 상단의 'Windows 풀버전(멀티)'을 다운로드해 실행하세요.", "Browser build is singleplayer-only. Download 'Windows Full Build' at the top bar for LAN / Friend Code Multiplayer."), 78, 106, 1044, 42, 15, 0xFFD9C2, true);
+                float cardY = 164;
+#else
+                float cardY = 151;
+#endif
+                DrawFrame(c, 60, cardY, 520, 405, Ink, 239, 0x83B9AA, true);
+                DrawFrame(c, 604, cardY, 536, 405, Ink, 239, Orange, true);
+                FillRect(c, 60, cardY, 520, 4, 0x83B9AA);
+                FillRect(c, 604, cardY, 536, 4, Orange);
+                DrawText(c, "같은 네트워크", 89, cardY + 34, 459, 60, 32, White, true);
+                DrawText(c, "같은 Wi-Fi나 유선 LAN에서 최대 세 명이 겨룹니다. 한 명이 방을 열면 친구 화면에 대기실이 나타납니다.", 90, cardY + 114, 450, 95, 20, Muted);
+#if JANHYANG_WEB
+                DrawButton(c, "방 만들기 (Windows판)", 90, cardY + 286, 215, 58, Host, false);
+                DrawButton(c, "방 찾기 (Windows판)", 318, cardY + 286, 229, 58, OpenLan, false);
+                DrawText(c, "코드 대전", 636, cardY + 34, 456, 60, 32, White, true);
+                DrawText(c, "각자 집에서 같은 방에 모이세요. 방을 만든 사람이 초대 코드를 복사해서 보내면 됩니다.", 636, cardY + 114, 460, 95, 20, Muted);
+                DrawButton(c, "인터넷 친구 방 (Windows판 전용)", 636, cardY + 286, 472, 58, delegate
+                {
+                    Net.Notice = Loc.T("브라우저 버전은 싱글플레이 전용입니다. 멀티플레이는 상단의 'Windows 풀버전(멀티)'을 다운로드하세요!", "Browser build is singleplayer-only. Download the Windows build above for Multiplayer!");
+                }, false);
+#else
+                DrawButton(c, "방 만들기", 90, cardY + 286, 215, 58, Host, true);
+                DrawButton(c, "방 찾기", 318, cardY + 286, 229, 58, OpenLan);
+                DrawText(c, "코드 대전", 636, cardY + 34, 456, 60, 32, White, true);
+                DrawText(c, "각자 집에서 같은 방에 모이세요. 방을 만든 사람이 초대 코드를 복사해서 보내면 됩니다.", 636, cardY + 114, 460, 95, 20, Muted);
+                DrawButton(c, "인터넷 친구 방", 636, cardY + 286, 472, 58, delegate
                 {
                     Net.Notice = "";
                     ownServer=false;
                     codeField = false;
                     Screen = ScreenId.Online;
                 });
+#endif
                 if (Net.Notice != "")
                     DrawText(c, Net.Notice, 65, 590, 1074, 55, 17, Orange);
             }
@@ -530,7 +558,7 @@ namespace Janhyang
                 DrawText(c,hear[tier-1]+"   /   "+Powers.AirTime[tier].ToString("0.##")+"초",628,y+41,436,30,15,Muted);
             }
             DrawText(c,"화염 1단은 상대를 밀고 바닥에 쏘면 불꽃 도약. 3단은 C 재입력 공중 기폭. 청각 2·3단은 비행 중 X로 급선회하고, 검 우클릭으로 화염탄을 역풍 반사합니다. 양쪽 3단 공명 시 잔향의 일섬(피해 135) 발동!",123,500,950,69,16,White);
-            DrawText(c,"단계 예열 0.18 / 0.42 / 0.72초  ·  Shift+Q/E 한 단계 회복  ·  R 전체 회복",123,585,580,43,15,Muted);
+            DrawText(c,"단계 예열 0.10 / 0.22 / 0.38초  ·  Ctrl+Q/E(또는 Alt+Q/E) 한 단계 회복  ·  R 전체 회복",123,585,690,43,15,Muted);
             DrawButton(c,"연습하기",730,580,152,48,delegate { guideOpen=false;PowerLab(); },true);
             DrawButton(c,"돌아가기",895,580,182,48,delegate {guideOpen=false;});
         }

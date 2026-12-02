@@ -732,7 +732,7 @@ namespace Janhyang
                     "Shift (또는 F)",
                     "C  /  X  /  V",
                     "Z (궁극기 100%)",
-                    "Q  /  E",
+                    "Q  /  E   (Ctrl+Q/E)",
                     "R  /  Esc"
                 };
                 string[] descriptions =
@@ -742,8 +742,8 @@ namespace Janhyang
                     "질풍참 — 바라보는 3D 방향 관통 돌진 베기 (처치 시 쿨 즉시 초기화!)",
                     "업화 파동·화염탄 / 천공 도약·강습 찍기 / 잔향 충격파(가드붕괴+표식+35%)",
                     "천화난무 · 잔향 해방 (7.5초 각성, 재입력 시 필살 잔향의 일섬!)",
-                    "시각 차단(화력·화염 진화) / 청각 차단(속도·비행·질풍참 강화)",
-                    "두 감각 즉시 회복 / 일시 정지 메뉴"
+                    "시각·청각 차단 올리기 / Ctrl(또는 Alt)+Q·E 한 단계 회복 (Shift와 완전 분리)",
+                    "두 감각 즉시 모두 회복 / 일시 정지 메뉴"
                 };
                 for (int i = 0; i < keys.Length; i++)
                 {
@@ -1062,6 +1062,11 @@ namespace Janhyang
                             break;
                         }
                 }
+                if (s.Time - player.LastReturnHit < 1.35f)
+                {
+                    DrawFrame(canvas, 336, 198, 528, 42, 0x0E2326, 236, 0x7CF7E8, true);
+                    DrawText(canvas, Loc.T("✦ 역풍 반사 직격!  +750 · 전 스킬 초기화 · 궁극기 +25% · HP +18", "✦ WIND RETURN HIT!  +750 · ALL RESET · ULT +25% · HP +18"), 344, 199, 512, 40, 14, 0xBAF8EE, true, 1);
+                }
                 if (s.StyleMeter > 1 && s.Lesson == Lesson.None)
                     DrawStyleMeter(canvas, s);
                 if (s.StageBannerUntil > s.Time && s.Phase == Phase.Playing)
@@ -1174,7 +1179,7 @@ namespace Janhyang
             DrawText(c, "HP  " + p.Hp + " / " + p.MaxHp, 388, 621, 150, 22, 15, hpR <= .35f ? 0xFF7B73 : White, true);
             DrawText(c, Loc.T("시각 3단 · ", "SIGHT 3 · ") + status, 540, 621, 272, 22, 14, Orange, true, 2);
             DrawVitalBar(c, 388, 646, 424, 14, hpR, hpTrail, hpMain, hpBright, 0xFFF2C8, 5);
-            DrawText(c, Loc.T("Shift+Q 한 단계 회복  ·  R 감각 회복  ·  360° 음파 레이더 활성", "Shift+Q Step Back  ·  R Restore Senses  ·  360° Sonic Radar"), 388, 667, 424, 22, 12, Muted, false, 1);
+            DrawText(c, Loc.T("Ctrl+Q 한 단계 회복  ·  R 전체 회복  ·  360° 음파 레이더 활성", "Ctrl+Q Step Back  ·  R Restore All  ·  360° Sonic Radar"), 388, 667, 424, 22, 12, Muted, false, 1);
         }
 
         // 3D 월드 투영: 적 머리 위 체력바·이름·화상 + 플로팅 데미지 숫자
@@ -1403,7 +1408,7 @@ namespace Janhyang
             else if (lesson == Lesson.PowerLab)
             {
                 title="능력 연습장    ·    자유 연습";
-                hint="Q·E로 단계 선택, C로 화염, X로 공중 이동. R로 감각을 되찾으세요. 표적은 체력을 회복하며 일정하게 발을 구릅니다.";
+                hint="Q·E 차단 올리기, Ctrl+Q/E(또는 Alt+Q/E) 한 단계 회복, R 전체 회복. Shift 질풍참 · C 업화 · X 도약 · V 충격파 · 우클릭 패링.";
             }
             else if (lesson == Lesson.Echo)
             {

@@ -267,7 +267,7 @@ window.addEventListener('mouseup', (e) => {
 canvas.addEventListener('wheel', (e) => {
   if (!exportsRef || !inGameNow || !pointerLocked || e.deltaY === 0) return;
   e.preventDefault();
-  exportsRef.OnAbility(e.shiftKey ? 1 : 0, e.deltaY > 0);
+  exportsRef.OnAbility(e.ctrlKey || e.altKey ? 1 : 0, e.deltaY > 0);
 }, { passive: false });
 
 window.addEventListener('keydown', (e) => {
@@ -289,7 +289,8 @@ window.addEventListener('keydown', (e) => {
     return;
   }
 
-  if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab'].includes(code))
+  if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab'].includes(code) ||
+      ((e.ctrlKey || e.altKey) && (code === 'KeyQ' || code === 'KeyE')))
     e.preventDefault();
 
   if (held.has(code)) return;
@@ -303,9 +304,10 @@ window.addEventListener('keydown', (e) => {
     exportsRef.OnNavigate(code === 'ArrowUp' || e.shiftKey ? -1 : 1);
     return;
   }
+  // 조작 충돌 원천 차단: Shift는 질풍참 전용, 감각 1단계 회복은 Ctrl/Alt+Q·E (또는 휠 / R 전체 회복) 전용!
   if (code === 'Enter') exportsRef.OnEnter();
-  else if (code === 'KeyQ') exportsRef.OnAbility(0, e.shiftKey || e.ctrlKey);
-  else if (code === 'KeyE') exportsRef.OnAbility(1, e.shiftKey || e.ctrlKey);
+  else if (code === 'KeyQ') exportsRef.OnAbility(0, e.ctrlKey || e.altKey);
+  else if (code === 'KeyE') exportsRef.OnAbility(1, e.ctrlKey || e.altKey);
   else if (code === 'KeyR') exportsRef.OnRestore();
   else if (code === 'Digit1' || code === 'Numpad1') exportsRef.OnWeapon(0);
   else if (code === 'Digit2' || code === 'Numpad2') exportsRef.OnWeapon(1);

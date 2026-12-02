@@ -247,8 +247,9 @@ namespace Janhyang
             bool plunge = p.Windup == Strike.Dive && p.EarPower > 0;
             if (cut || dash || plunge)
             {
-                p.VelX = cut ? p.AirX * 14.4f : dash ? p.DashX * Motion.DashSpeed : Room.Sin(p.StrikeYaw) * 7.0f;
-                p.VelZ = cut ? p.AirZ * 14.4f : dash ? p.DashZ * Motion.DashSpeed : Room.Cos(p.StrikeYaw) * 7.0f;
+                float dSpeed = p.Bot ? 13.8f : Motion.DashSpeed;
+                p.VelX = cut ? p.AirX * 14.4f : dash ? p.DashX * dSpeed : Room.Sin(p.StrikeYaw) * 7.0f;
+                p.VelZ = cut ? p.AirZ * 14.4f : dash ? p.DashZ * dSpeed : Room.Cos(p.StrikeYaw) * 7.0f;
             }
             else
             {

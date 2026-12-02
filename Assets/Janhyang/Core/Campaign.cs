@@ -255,7 +255,8 @@ namespace Janhyang
     {
         int noteId;
         readonly Random relicRng = new Random(202612);
-        float bossPhasePulseAt, bossSpecialAt;
+        float bossPhasePulseAt, bossSpecialAt, ashSidestepAt, ashStepCueAt;
+        int ashSidestepDir = 1;
         public MetaBonuses Meta = MetaBonuses.Default();
         public bool HitstopEnabled;
 
@@ -485,6 +486,8 @@ namespace Janhyang
             State.AwaitingRelic = false;
             State.Until = State.Time + 1.9f;
             bossSpecialAt = State.Time + 4.5f;
+            ashSidestepAt = ashStepCueAt = -10f;
+            ashSidestepDir = 1;
             Emit(hero, SoundKind.BellToll, 0, 0, 2.5f);
         }
 
@@ -659,6 +662,36 @@ namespace Janhyang
             foreach (var f in State.Fighters)
             {
                 if (f == null || !f.Alive) continue;
+                // 잿빛 검객(1관문 포함): 피격 직후 측면으로 한 걸음(약 3.2m) 빗겨나며 착지 지점에 발소리 파동 1회!
+                if (f.Bot && f.Archetype == (byte)Archetype.AshBlader && State.Phase == Phase.Playing)
+                {
+                    if (ashStepCueAt > 0 && State.Time >= ashStepCueAt)
+                    {
+                        ashStepCueAt = -10f;
+                        Emit(f, SoundKind.Metal, f.X, f.Z, f.Altitude + .06f, f.Yaw);
+                    }
+                    Fighter hero = State.Fighters[0];
+                    if (hero != null && hero.Alive && State.Time - f.LastHit >= 0 && State.Time - f.LastHit <= .15f &&
+                        State.Time >= ashSidestepAt && f.StunUntil <= State.Time && f.DashUntil <= State.Time)
+                    {
+                        float toX = hero.X - f.X, toZ = hero.Z - f.Z, d = Room.Len(toX, toZ);
+                        if (d > .5f)
+                        {
+                            float perpX = -toZ / d, perpZ = toX / d;
+                            int dir = ashSidestepDir;
+                            if (!Room.CanStand(f.X + perpX * dir * 2.4f, f.Z + perpZ * dir * 2.4f, .35f, State.Site, f.Altitude))
+                                dir = -dir;
+                            ashSidestepDir = -dir;
+                            f.DashX = perpX * dir;
+                            f.DashZ = perpZ * dir;
+                            f.DashY = 0;
+                            f.DashUntil = State.Time + .24f;
+                            ashSidestepAt = State.Time + 2.15f;
+                            ashStepCueAt = State.Time + .23f; // 옆으로 피하며 발 디딘 자리에 금속 파동 1회
+                            Emit(f, SoundKind.Dash, f.X, f.Z, f.Altitude + .5f, Room.Angle(f.DashX, f.DashZ));
+                        }
+                    }
+                }
                 if (f.BurnUntil > State.Time && State.Time >= f.BurnTickAt)
                 {
                     f.BurnTickAt = State.Time + .56f;

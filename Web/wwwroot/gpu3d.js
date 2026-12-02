@@ -6,10 +6,10 @@ import { OutputPass } from './vendor/three/postprocessing/OutputPass.js';
 
 // C# SoundKind 열거형 인덱스 (Arena.cs와 1:1 일치)
 const SK = {
-  Shot: 2, Impact: 3, Slash: 4, Hit: 5, Burst: 6,
-  Dash: 11, Parry: 12, FireCast: 18, FireImpact: 19, Lift: 20,
+  Step: 0, Metal: 1, Shot: 2, Impact: 3, Slash: 4, Hit: 5, Burst: 6, DrawBlade: 8,
+  Dash: 11, Parry: 12, FireCast: 18, FireImpact: 19, Lift: 20, Land: 21,
   Shield: 22, Shatter: 23, Counter: 24, WindReturn: 26, BoltClash: 27,
-  Airburst: 29, AirCut: 32, FireJet: 33, Shockwave: 37,
+  Airburst: 29, Jump: 30, WallKick: 31, AirCut: 32, FireJet: 33, Shockwave: 37,
   FlameSlash: 42, BossPulse: 46, PerfectDodge: 47,
   EchoPulse: 48, GaleSlash: 49, UltActivate: 50, MeteorSlam: 51
 };
@@ -1157,26 +1157,58 @@ export class GpuRenderer3D {
     }
   }
 
-  // 시각 2단(음파 잔상) 전용 3D 확장 에코 파문 구체
+  // 시각 2단(음파 잔상) 전용: 소리가 난 '그 자리'에만 확장 파동 링 + 1.05초 고정 스냅샷 잔상!
   spawnEchoWave(ev) {
-    const [id, kind, , x, y, z, , , , , age] = ev;
+    const [id, kind, actor, x, y, z, , , , yaw, age] = ev;
     const key = 'e' + id;
     if (this.seenEvents.has(key)) return;
     this.seenEvents.add(key);
-    const danger = kind === SK.FireCast || kind === SK.FireImpact || kind === SK.FlameSlash || kind === SK.BossPulse || kind === SK.Slash || kind === SK.Shot || kind === SK.Burst;
+    const danger = kind === SK.FireCast || kind === SK.FireImpact || kind === SK.FlameSlash || kind === SK.BossPulse || kind === SK.Slash || kind === SK.DrawBlade || kind === SK.Shot || kind === SK.Burst;
     const col = danger ? 0xff7040 : 0x76f5e0;
-    const mat = new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.92, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
-    const ring = new THREE.Mesh(new THREE.RingGeometry(0.82, 1.0, 36), mat);
+    const isFootstep = kind === SK.Metal || kind === SK.Step || kind === SK.Land || kind === SK.Dash;
+    const mat = new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.94, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.76, 1.0, 36), mat);
     ring.rotation.x = -Math.PI * 0.5;
-    ring.position.set(x, Math.max(0.06, y * 0.15), -z);
+    ring.position.set(x, Math.max(0.06, y * 0.12), -z);
     this.scene.add(ring);
+    const maxScale = isFootstep ? 7.2 : 11.5;
     this.vfxList.push({
-      mesh: ring, age, life: 0.55,
+      mesh: ring, age, life: isFootstep ? 0.85 : 0.60,
       update: (m, p) => {
-        m.scale.setScalar(0.4 + p * 11.5);
-        mat.opacity = (1 - p) * 0.92;
+        m.scale.setScalar(0.35 + p * maxScale);
+        mat.opacity = (1 - p) * (1 - p * 0.35) * 0.94;
       }
     });
+
+    // 적이 낸 위치 노출 소리(발소리·회피·공격·도약 등) → 그 좌표에 고정된 인간형 와이어 잔상 스냅샷 1.05초 유지!
+    const reveals = actor !== 0 && (
+      kind === SK.Metal || kind === SK.Step || kind === SK.Dash || kind === SK.Land ||
+      kind === SK.Jump || kind === SK.WallKick || kind === SK.DrawBlade || kind === SK.Slash ||
+      kind === SK.FireCast || kind === SK.Shot || kind === SK.Lift || kind === SK.BossPulse
+    );
+    if (reveals) {
+      const ghost = new THREE.Group();
+      ghost.position.set(x, Math.max(0, y - (isFootstep ? 0.06 : 1.15)), -z);
+      ghost.rotation.y = -yaw;
+      const gMat = new THREE.MeshBasicMaterial({
+        color: col, wireframe: true, transparent: true, opacity: 0.78, blending: THREE.AdditiveBlending, depthWrite: false
+      });
+      const torsoM = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.17, 0.72, 8, 2), gMat);
+      torsoM.position.y = 1.12;
+      const headM = new THREE.Mesh(new THREE.OctahedronGeometry(0.15, 1), gMat);
+      headM.position.y = 1.66;
+      const legsM = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.24, 0.74, 8, 2), gMat);
+      legsM.position.y = 0.38;
+      ghost.add(torsoM, headM, legsM);
+      this.scene.add(ghost);
+      this.vfxList.push({
+        mesh: ghost, age, life: 1.05,
+        update: (g, p) => {
+          gMat.opacity = (1 - p) * (1 - p) * 0.78;
+          g.position.y += 0.0012;
+        }
+      });
+    }
   }
 
   // 검 테마 색상 적용
@@ -1368,15 +1400,15 @@ export class GpuRenderer3D {
         rig.tellRingMat.opacity = 0;
       }
 
-      // V 잔향 표식 / 스턴 링 / 화상 오라 / 에코 실루엣
+      // V 잔향 표식 / 스턴 링 / 화상 오라 / 에코 실루엣(시각 2단에서는 상시 캡슐 숨김! 오직 표식된 적만 황금 투시!)
       rig.markMat.opacity = f.mk ? 0.92 : 0;
       rig.markRing.rotation.z = t * 3.5;
       rig.stunMat.opacity = stunned ? 0.92 : 0;
       rig.stunRing.rotation.z = t * 5.2;
       rig.burnMat.opacity = f.bn ? 0.48 + 0.22 * Math.sin(t * 16) : 0;
       rig.burnAura.rotation.y = t * 4.5;
-      rig.echoMat.opacity = echoVision ? (f.mk ? 0.95 : ear === 0 ? 0.55 : 0.18) : 0;
-      rig.echoMat.color.setHex(f.sr > 0 ? 0xff6b3d : f.mk ? 0xffd666 : 0x76f5e2);
+      rig.echoMat.opacity = (echoVision && f.mk === 1) ? 0.92 : 0;
+      rig.echoMat.color.setHex(0xffd666);
     }
 
     // 사라진 적 제거
